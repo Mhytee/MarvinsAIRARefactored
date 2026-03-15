@@ -397,8 +397,10 @@ FodyWeavers.xsd
 # JetBrains Rider
 *.sln.iml
 
-# Ignore files for ChatGPT
+# Ignore PhpStorm stuff
+/.idea
+
+# Ignore zip files for ChatGPT
 /MarvinsAIRARefactored.zip
+/XTTS/maira-xtts-bootstrap-v1.zip
 Translate.zip
-Help/.idea/webServers.xml
-Website/.idea/deployment.xml
