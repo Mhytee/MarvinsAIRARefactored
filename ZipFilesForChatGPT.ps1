@@ -13,7 +13,7 @@ param(
 $extensions = @(
     '.cs', '.xaml', '.resx', '.csproj', '.sln',
     '.props', '.targets', '.json', '.xml', '.config',
-    '.iss', '.js', '.html', '.css', '.ino', '.py', '.php'
+    '.iss', '.js', '.html', '.css', '.ino', '.py', '.php', '.txt'
 )
 
 # Normalize and resolve the root path
