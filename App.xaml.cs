@@ -67,6 +67,7 @@ public partial class App : Application
 	public TimingMarkers TimingMarkers { get; private set; } = null!;
 	public Telemetry Telemetry { get; private set; } = null!;
 	public SpeechToText SpeechToText { get; private set; } = null!;
+	public TextToSpeech TextToSpeech { get; private set; } = null!;
 	public Wind Wind { get; private set; } = null!;
 	public HidHotplugMonitor HidHotplugMonitor { get; private set; } = null!;
 	public TradingPaints TradingPaints { get; private set; } = null!;
@@ -128,6 +129,7 @@ public partial class App : Application
 		TimingMarkers = new();
 		Telemetry = new();
 		SpeechToText = new();
+		TextToSpeech = new();
 		Wind = new();
 		HidHotplugMonitor = new();
 		TradingPaints = new();
@@ -265,6 +267,7 @@ public partial class App : Application
 				Wind.Initialize();
 				HidHotplugMonitor.Initialize();
 				TradingPaints.Initialize();
+				TextToSpeech.Initialize();
 
 #endif
 
@@ -349,6 +352,8 @@ public partial class App : Application
 		GapMonitorWindow?.Close();
 
 		_ = SpeechToText.DisableAsync();
+
+		try { TextToSpeech.Dispose(); } catch { }
 
 		Simulator.Shutdown();
 		AdminBoxx.Shutdown();

@@ -1,6 +1,9 @@
 ﻿
-using SharpDX.XAudio2;
 using System.IO;
+
+using SharpDX;
+using SharpDX.Multimedia;
+using SharpDX.XAudio2;
 
 using MarvinsAIRARefactored.Classes;
 
@@ -19,6 +22,9 @@ public sealed class AudioManager : IDisposable
 
 	private XAudio2? _xaudio2;
 	private MasteringVoice? _masteringVoice;
+
+	private SourceVoice? _ttsVoice;
+	private DataStream? _ttsDataStream;
 
 	private readonly Dictionary<string, DateTime> _debounceMap = [];
 
@@ -93,6 +99,9 @@ public sealed class AudioManager : IDisposable
 				player.Dispose();
 			}
 			_soundPlayerCache.Clear();
+
+			// Stop TTS playback before tearing down XAudio2
+			DisposeTtsPlayback();
 
 			// Dispose XAudio2 resources
 			_masteringVoice?.Dispose();
@@ -301,6 +310,89 @@ public sealed class AudioManager : IDisposable
 			}
 
 			return player?.IsPlaying() ?? false;
+		}
+	}
+
+	/// <summary>
+	/// Play raw PCM16 audio bytes through XAudio2.
+	///
+	/// Locked audio contract (must match the XTTS Python service):
+	///   PCM16 · mono · 24000 Hz · little-endian · no WAV header
+	///
+	/// Stops any previous TTS playback before starting a new one.
+	/// Auto-opens the audio device if it is not already open.
+	/// </summary>
+	public void PlayTtsAudio( byte[] pcm16Data, int sampleRate = 24000 )
+	{
+		OpenDevice();
+
+		using ( _lock.EnterScope() )
+		{
+			var app = App.Instance!;
+
+			if ( _xaudio2 == null )
+			{
+				app.Logger.WriteLine( "[AudioManager] Cannot play TTS audio: audio device failed to open." );
+				return;
+			}
+
+			// Stop and release any previous TTS playback
+			DisposeTtsPlayback();
+
+			// PCM16 mono at the XTTS native sample rate
+			var waveFormat = new WaveFormat( sampleRate, 16, 1 );
+
+			// Pin the byte array so XAudio2 can read from it safely
+			_ttsDataStream = DataStream.Create( pcm16Data, true, false );
+
+			var audioBuffer = new AudioBuffer
+			{
+				Stream = _ttsDataStream,
+				AudioBytes = pcm16Data.Length,
+				Flags = BufferFlags.EndOfStream
+			};
+
+			_ttsVoice = new SourceVoice( _xaudio2, waveFormat );
+			_ttsVoice.SubmitSourceBuffer( audioBuffer, null );
+			_ttsVoice.Start();
+
+			var durationMs = pcm16Data.Length / ( sampleRate * 2 ) * 1000;
+
+			app.Logger.WriteLine( $"[AudioManager] TTS playback started: {pcm16Data.Length} bytes (~{durationMs}ms at {sampleRate} Hz)" );
+		}
+	}
+
+	public void StopTtsAudio()
+	{
+		using ( _lock.EnterScope() )
+		{
+			DisposeTtsPlayback();
+		}
+	}
+
+	/// <summary>Cleans up TTS SourceVoice and DataStream. Must be called within _lock.</summary>
+	private void DisposeTtsPlayback()
+	{
+		if ( _ttsVoice != null )
+		{
+			try
+			{
+				_ttsVoice.Stop();
+				_ttsVoice.FlushSourceBuffers();
+			}
+			catch
+			{
+				// Ignore errors during cleanup
+			}
+
+			_ttsVoice.Dispose();
+			_ttsVoice = null;
+		}
+
+		if ( _ttsDataStream != null )
+		{
+			_ttsDataStream.Dispose();
+			_ttsDataStream = null;
 		}
 	}
 
