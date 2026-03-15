@@ -1,0 +1,2 @@
+websockets>=14,<15
+huggingface_hub>=0.24,<1

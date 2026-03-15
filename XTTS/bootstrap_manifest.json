@@ -1,0 +1,23 @@
+{
+  "runtimeVersion": "0.1.0",
+  "pythonVersion": "3.10.11",
+  "serviceVersion": "0.1.0",
+  "webSocketUrl": "ws://localhost:18989",
+
+  "pipBootstrapRequirementsFile": "service/requirements_bootstrap.txt",
+
+  "torchVersion": "2.8.0+cu128",
+  "torchaudioVersion": "2.8.0+cu128",
+  "ttsPackageName": "coqui-tts",
+  "ttsPackageVersion": "0.25.3",
+  "transformersVersion": "4.46.2",
+
+  "torchIndexUrl": "https://download.pytorch.org/whl/cu128",
+
+  "huggingFaceRepoId": "coqui/XTTS-v2",
+  "huggingFaceRevision": "main",
+
+  "modelTargetDir": "model",
+  "serviceScriptPath": "service/tts_service.py",
+  "pythonExePath": "python/python.exe"
+}
