@@ -18,10 +18,12 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" />
+
   <ItemGroup>
-    <None Remove="Artwork\Buttons\power-blue.png" />
-    <None Remove="Artwork\Flags\hungary_fluttering_flag_64.png" />
-    <None Remove="Artwork\Flags\ukraine_fluttering_flag_64.png" />
+    <Compile Remove="XTTS\python\**" />
+    <EmbeddedResource Remove="XTTS\python\**" />
+    <None Remove="XTTS\python\**" />
+    <Page Remove="XTTS\python\**" />
   </ItemGroup>
 
   <ItemGroup>
@@ -187,6 +189,7 @@
     <Exec Command="xcopy /S /D &quot;$(ProjectDir)InnoSetup\Recordings\*.csv&quot; &quot;$(registry:HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders@Personal)\MarvinsAIRA Refactored\Recordings\&quot; /Y /I" />
     <Exec Command="xcopy /S /D &quot;$(ProjectDir)InnoSetup\Calibration\*.csv&quot; &quot;$(registry:HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders@Personal)\MarvinsAIRA Refactored\Calibration\&quot; /Y /I" />
     <Exec Command="xcopy /S /D &quot;$(ProjectDir)InnoSetup\STT\*&quot; &quot;$(registry:HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders@Personal)\MarvinsAIRA Refactored\STT\&quot; /Y /I" />
+    <Exec Command="xcopy /S /D &quot;$(ProjectDir)InnoSetup\TTS\*&quot; &quot;$(registry:HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders@Personal)\MarvinsAIRA Refactored\TTS\&quot; /Y /I" />
   </Target>
 
   <Choose>
