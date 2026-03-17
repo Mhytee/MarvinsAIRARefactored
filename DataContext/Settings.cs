@@ -10075,27 +10075,6 @@ public class Settings : INotifyPropertyChanged
 
 	#endregion
 
-	#region Text to speech - Voice sample path
-
-	private string _textToSpeechVoiceSamplePath = string.Empty;
-
-	public string TextToSpeechVoiceSamplePath
-	{
-		get => _textToSpeechVoiceSamplePath;
-
-		set
-		{
-			if ( value != _textToSpeechVoiceSamplePath )
-			{
-				_textToSpeechVoiceSamplePath = value;
-
-				OnPropertyChanged();
-			}
-		}
-	}
-
-	#endregion
-
 	#region Text to speech - Test phrase
 
 	private string _textToSpeechTestPhrase = "Hello, this is a test of the XTTS text to speech system.";
@@ -10109,88 +10088,6 @@ public class Settings : INotifyPropertyChanged
 			if ( value != _textToSpeechTestPhrase )
 			{
 				_textToSpeechTestPhrase = value;
-
-				OnPropertyChanged();
-			}
-		}
-	}
-
-	#endregion
-
-	#region Text to speech - Stream chunk size
-
-	private int _textToSpeechStreamChunkSize = 8;
-
-	public int TextToSpeechStreamChunkSize
-	{
-		get => _textToSpeechStreamChunkSize;
-
-		set
-		{
-			if ( value != _textToSpeechStreamChunkSize )
-			{
-				_textToSpeechStreamChunkSize = value;
-
-				OnPropertyChanged();
-			}
-
-			TextToSpeechStreamChunkSizeString = _textToSpeechStreamChunkSize.ToString();
-		}
-	}
-
-	private string _textToSpeechStreamChunkSizeString = "8";
-
-	[XmlIgnore]
-	public string TextToSpeechStreamChunkSizeString
-	{
-		get => _textToSpeechStreamChunkSizeString;
-
-		set
-		{
-			if ( value != _textToSpeechStreamChunkSizeString )
-			{
-				_textToSpeechStreamChunkSizeString = value;
-
-				OnPropertyChanged();
-			}
-		}
-	}
-
-	#endregion
-
-	#region Text to speech - Target buffer ahead ms
-
-	private int _textToSpeechTargetBufferAheadMs = 500;
-
-	public int TextToSpeechTargetBufferAheadMs
-	{
-		get => _textToSpeechTargetBufferAheadMs;
-
-		set
-		{
-			if ( value != _textToSpeechTargetBufferAheadMs )
-			{
-				_textToSpeechTargetBufferAheadMs = value;
-
-				OnPropertyChanged();
-			}
-
-			TextToSpeechTargetBufferAheadMsString = _textToSpeechTargetBufferAheadMs.ToString();
-		}
-	}
-
-	private string _textToSpeechTargetBufferAheadMsString = "500";
-
-	[XmlIgnore]
-	public string TextToSpeechTargetBufferAheadMsString
-	{
-		get => _textToSpeechTargetBufferAheadMsString;
-
-		set
-		{
-			if ( value != _textToSpeechTargetBufferAheadMsString )
-			{
-				_textToSpeechTargetBufferAheadMsString = value;
 
 				OnPropertyChanged();
 			}

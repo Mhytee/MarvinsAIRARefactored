@@ -1,5 +1,6 @@
 
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 
@@ -21,16 +22,53 @@ namespace MarvinsAIRARefactored.Components;
 public sealed class TextToSpeech : IDisposable
 {
 	private const string DownloadURL = "https://mairapp.com/xtts/maira-xtts-bootstrap-v1.zip";
+	private const int StreamChunkSize = 8;
+	private const int TargetBufferAheadMs = 500;
+	private const string DefaultVoiceSampleFileName = "announcer.wav";
+	private const string CustomVoiceSampleFileName = "announcer_custom.wav";
+	private const int WatchdogIntervalMs = 5000;
+	private const int PingTimeoutMs = 3000;
+
 	private Process? _serviceProcess;
+	private bool _isIntentionalDisconnect;
+	private CancellationTokenSource? _watchdogCts;
+	private Task? _watchdogTask;
+	private bool _isAutoRestartInProgress;
+	private bool _hasAttemptedAutoRestart;
 
 	public TtsRuntimeManager RuntimeManager { get; } = new();
 	public TtsServiceClient ServiceClient { get; } = new();
 
-	public TtsRuntimeStatus RuntimeStatus => RuntimeManager.RuntimeStatus;
+	public TtsServiceStatus ServiceStatus { get; private set; } = TtsServiceStatus.Installed;
 
-	public TtsServiceStatus ServiceStatus { get; private set; } = TtsServiceStatus.Stopped;
+	public TtsServiceStatus DisplayedServiceStatus
+	{
+		get
+		{
+			var runtimeStatus = RuntimeManager.RuntimeStatus;
+
+			return runtimeStatus switch
+			{
+				TtsRuntimeStatus.NotInstalled => TtsServiceStatus.NotInstalled,
+				TtsRuntimeStatus.Installing => TtsServiceStatus.Installing,
+				TtsRuntimeStatus.Broken => TtsServiceStatus.Broken,
+				TtsRuntimeStatus.Removing => TtsServiceStatus.Removing,
+				TtsRuntimeStatus.Installed => ServiceStatus switch
+				{
+					TtsServiceStatus.Starting => TtsServiceStatus.Starting,
+					TtsServiceStatus.Running => TtsServiceStatus.Running,
+					TtsServiceStatus.Faulted => TtsServiceStatus.Faulted,
+					TtsServiceStatus.Stopping => TtsServiceStatus.Stopping,
+					TtsServiceStatus.Stopped => TtsServiceStatus.Stopped,
+					_ => TtsServiceStatus.Installed,
+				},
+				_ => TtsServiceStatus.NotInstalled,
+			};
+		}
+	}
 
 	public string LastError { get; private set; } = string.Empty;
+	public DateTime? LastHealthCheckTime { get; private set; }
 
 	public TextToSpeech()
 	{
@@ -46,16 +84,23 @@ public sealed class TextToSpeech : IDisposable
 
 		ServiceClient.Disconnected += () =>
 		{
-			if ( ServiceStatus != TtsServiceStatus.Stopping )
+			if ( _isIntentionalDisconnect || ServiceStatus == TtsServiceStatus.Stopping || ServiceStatus == TtsServiceStatus.Starting )
 			{
-				ServiceStatus = TtsServiceStatus.Faulted;
-				app.Logger.WriteLine( "[TextToSpeech] Service WebSocket disconnected unexpectedly." );
+				if ( ServiceStatus == TtsServiceStatus.Stopping )
+				{
+					ServiceStatus = TtsServiceStatus.Stopped;
+					app.Logger.WriteLine( "[TextToSpeech] Service WebSocket disconnected intentionally during stop." );
+				}
+				else
+				{
+					app.Logger.WriteLine( "[TextToSpeech] Service WebSocket disconnected intentionally." );
+				}
+
+				return;
 			}
-			else
-			{
-				ServiceStatus = TtsServiceStatus.Stopped;
-				app.Logger.WriteLine( "[TextToSpeech] Service WebSocket disconnected." );
-			}
+
+			ServiceStatus = TtsServiceStatus.Faulted;
+			app.Logger.WriteLine( "[TextToSpeech] Service WebSocket disconnected unexpectedly." );
 		};
 
 		ServiceClient.ErrorReceived += error =>
@@ -66,15 +111,13 @@ public sealed class TextToSpeech : IDisposable
 
 		ServiceClient.AudioChunkReceived += audioChunk =>
 		{
-			app.Logger.WriteLine( $"[TextToSpeech] Received audio chunk: {audioChunk.Length} bytes, playing..." );
-
 			try
 			{
 				app.AudioManager.PlayTtsAudio( audioChunk );
 			}
 			catch ( Exception exception )
 			{
-				app.Logger.WriteLine( $"[TextToSpeech] Playback error: {exception.Message}" );
+				app.Logger.WriteLine( $"[TextToSpeech] TTS chunk playback error: {exception.Message}" );
 			}
 		};
 
@@ -88,9 +131,52 @@ public sealed class TextToSpeech : IDisposable
 
 	public void Dispose()
 	{
-		_ = StopServiceAsync();
+		ShutdownForAppExit();
+	}
 
-		ServiceClient.Dispose();
+	/// <summary>
+	/// Synchronous best-effort shutdown for app-exit. Kills the service process,
+	/// aborts the WebSocket connection, and cleans up without awaiting async operations.
+	/// Designed to be called from <c>App_Exit</c> where reliability trumps grace.
+	/// </summary>
+	public void ShutdownForAppExit()
+	{
+		var app = App.Instance!;
+
+		app.Logger.WriteLine( "[TextToSpeech] ShutdownForAppExit >>>" );
+
+		ServiceStatus = TtsServiceStatus.Stopping;
+		_isIntentionalDisconnect = true;
+
+		StopWatchdog();
+
+		ServiceClient.AbortAndDisposeConnection();
+
+		if ( _serviceProcess != null )
+		{
+			try
+			{
+				if ( !_serviceProcess.HasExited )
+				{
+					app.Logger.WriteLine( $"[TextToSpeech] Killing service process (PID {_serviceProcess.Id}) for app exit..." );
+
+					_serviceProcess.Kill( entireProcessTree: true );
+					_serviceProcess.WaitForExit( 3000 );
+				}
+			}
+			catch ( Exception exception )
+			{
+				app.Logger.WriteLine( $"[TextToSpeech] Error killing service process on exit: {exception.Message}" );
+			}
+
+			try { _serviceProcess.Dispose(); } catch { }
+			_serviceProcess = null;
+		}
+
+		ServiceStatus = TtsServiceStatus.Stopped;
+		LastError = string.Empty;
+
+		app.Logger.WriteLine( "[TextToSpeech] <<< ShutdownForAppExit" );
 	}
 
 	public void Initialize()
@@ -137,6 +223,7 @@ public sealed class TextToSpeech : IDisposable
 		try
 		{
 			await StopServiceAsync();
+			await KillOrphanedPythonProcessesAsync();
 			await RuntimeManager.RemoveRuntimeAsync();
 
 			app.Logger.WriteLine( "[TextToSpeech] Runtime removed." );
@@ -148,6 +235,57 @@ public sealed class TextToSpeech : IDisposable
 		}
 
 		app.Logger.WriteLine( "[TextToSpeech] <<< RemoveRuntimeAsync" );
+	}
+
+	/// <summary>
+	/// Finds and kills any python.exe processes whose main module path
+	/// starts with the runtime root directory. Waits briefly for Windows
+	/// to release file handles after termination.
+	/// </summary>
+	private async Task KillOrphanedPythonProcessesAsync()
+	{
+		var app = App.Instance!;
+
+		app.Logger.WriteLine( "[TextToSpeech] KillOrphanedPythonProcessesAsync >>>" );
+
+		var runtimeRoot = RuntimeManager.RuntimeRoot;
+		var killed = false;
+
+		foreach ( var process in Process.GetProcessesByName( "python" ) )
+		{
+			try
+			{
+				var processPath = process.MainModule?.FileName;
+
+				if ( processPath != null && processPath.StartsWith( runtimeRoot, StringComparison.OrdinalIgnoreCase ) )
+				{
+					app.Logger.WriteLine( $"[TextToSpeech] Killing orphaned Python process (PID {process.Id}): {processPath}" );
+
+					process.Kill( entireProcessTree: true );
+					await process.WaitForExitAsync();
+
+					killed = true;
+
+					app.Logger.WriteLine( $"[TextToSpeech] Orphaned Python process (PID {process.Id}) killed." );
+				}
+			}
+			catch ( Exception exception )
+			{
+				app.Logger.WriteLine( $"[TextToSpeech] Error inspecting/killing process: {exception.Message}" );
+			}
+			finally
+			{
+				process.Dispose();
+			}
+		}
+
+		if ( killed )
+		{
+			// Give Windows time to release file handles after process termination.
+			await Task.Delay( 1000 );
+		}
+
+		app.Logger.WriteLine( "[TextToSpeech] <<< KillOrphanedPythonProcessesAsync" );
 	}
 
 	public async Task StartServiceAsync()
@@ -178,12 +316,14 @@ public sealed class TextToSpeech : IDisposable
 
 		ServiceStatus = TtsServiceStatus.Starting;
 
+		await EnsureExistingServiceKilledAsync();
+
 		var webSocketUrl = RuntimeManager.LoadedManifest?.WebSocketUrl ?? "ws://localhost:18989";
 		var servicePort = new Uri( webSocketUrl ).Port;
 
 		if ( IsPortListening( servicePort ) )
 		{
-			app.Logger.WriteLine( $"[TextToSpeech] Port {servicePort} is already in use. Attempting to connect to existing service..." );
+			app.Logger.WriteLine( $"[TextToSpeech] Port {servicePort} is still in use after cleanup. Attempting to connect to existing service..." );
 
 			try
 			{
@@ -191,6 +331,8 @@ public sealed class TextToSpeech : IDisposable
 
 				ServiceStatus = TtsServiceStatus.Running;
 				LastError = string.Empty;
+
+				StartWatchdog();
 
 				app.Logger.WriteLine( $"[TextToSpeech] Reused existing XTTS service on port {servicePort}." );
 				app.Logger.WriteLine( "[TextToSpeech] <<< StartServiceAsync" );
@@ -228,11 +370,12 @@ public sealed class TextToSpeech : IDisposable
 				WorkingDirectory = RuntimeManager.RuntimeRoot
 			};
 
-			_serviceProcess = new Process { StartInfo = processStartInfo, EnableRaisingEvents = true };
+			var serviceProcess = new Process { StartInfo = processStartInfo, EnableRaisingEvents = true };
+			_serviceProcess = serviceProcess;
 
 			var readySignal = new TaskCompletionSource<bool>( TaskCreationOptions.RunContinuationsAsynchronously );
 
-			_serviceProcess.OutputDataReceived += ( sender, args ) =>
+			serviceProcess.OutputDataReceived += ( sender, args ) =>
 			{
 				if ( !string.IsNullOrEmpty( args.Data ) )
 				{
@@ -245,7 +388,7 @@ public sealed class TextToSpeech : IDisposable
 				}
 			};
 
-			_serviceProcess.ErrorDataReceived += ( sender, args ) =>
+			serviceProcess.ErrorDataReceived += ( sender, args ) =>
 			{
 				if ( !string.IsNullOrEmpty( args.Data ) )
 				{
@@ -253,26 +396,26 @@ public sealed class TextToSpeech : IDisposable
 				}
 			};
 
-			_serviceProcess.Exited += ( sender, args ) =>
+			serviceProcess.Exited += ( sender, args ) =>
 			{
-				app.Logger.WriteLine( $"[TextToSpeech] Service process exited with code {_serviceProcess?.ExitCode}." );
+				app.Logger.WriteLine( $"[TextToSpeech] Service process exited with code {serviceProcess.ExitCode}." );
 
-				if ( ServiceStatus != TtsServiceStatus.Stopping )
+				if ( _isIntentionalDisconnect || ServiceStatus == TtsServiceStatus.Stopping )
 				{
-					ServiceStatus = TtsServiceStatus.Faulted;
-					LastError = "Service process exited unexpectedly.";
+					ServiceStatus = TtsServiceStatus.Stopped;
 				}
 				else
 				{
-					ServiceStatus = TtsServiceStatus.Stopped;
+					ServiceStatus = TtsServiceStatus.Faulted;
+					LastError = "Service process exited unexpectedly.";
 				}
 
 				readySignal.TrySetResult( false );
 			};
 
-			_serviceProcess.Start();
-			_serviceProcess.BeginOutputReadLine();
-			_serviceProcess.BeginErrorReadLine();
+			serviceProcess.Start();
+			serviceProcess.BeginOutputReadLine();
+			serviceProcess.BeginErrorReadLine();
 
 			// Wait for the service to print its ready marker to stdout.
 			// The Python service prints "MAIRA XTTS Service ready" only after
@@ -302,6 +445,8 @@ public sealed class TextToSpeech : IDisposable
 			ServiceStatus = TtsServiceStatus.Running;
 			LastError = string.Empty;
 
+			StartWatchdog();
+
 			app.Logger.WriteLine( "[TextToSpeech] Service started and connected." );
 		}
 		catch ( Exception exception )
@@ -322,122 +467,27 @@ public sealed class TextToSpeech : IDisposable
 		app.Logger.WriteLine( "[TextToSpeech] StopServiceAsync >>>" );
 
 		ServiceStatus = TtsServiceStatus.Stopping;
+		_isIntentionalDisconnect = true;
 
-		try
-		{
-			await ServiceClient.DisconnectAsync();
-		}
-		catch ( Exception exception )
-		{
-			app.Logger.WriteLine( $"[TextToSpeech] Error disconnecting client: {exception.Message}" );
-		}
+		StopWatchdog();
 
-		if ( _serviceProcess != null && !_serviceProcess.HasExited )
-		{
-			try
-			{
-				app.Logger.WriteLine( "[TextToSpeech] Killing service process..." );
+		app.AudioManager.StopTtsAudio();
 
-				_serviceProcess.Kill( entireProcessTree: true );
+		await DisconnectClientAsync();
+		await KillTrackedServiceProcessAsync();
+		DisposeTrackedProcess();
 
-				await _serviceProcess.WaitForExitAsync();
-			}
-			catch ( Exception exception )
-			{
-				app.Logger.WriteLine( $"[TextToSpeech] Error killing service process: {exception.Message}" );
-			}
-		}
-
-		_serviceProcess?.Dispose();
-		_serviceProcess = null;
+		_isIntentionalDisconnect = false;
 
 		ServiceStatus = TtsServiceStatus.Stopped;
 		LastError = string.Empty;
+		LastHealthCheckTime = null;
+		_hasAttemptedAutoRestart = false;
 
 		app.Logger.WriteLine( "[TextToSpeech] <<< StopServiceAsync" );
 	}
 
-	public async Task KillExistingServiceAsync()
-	{
-		var app = App.Instance!;
-
-		app.Logger.WriteLine( "[TextToSpeech] KillExistingServiceAsync >>>" );
-
-		ServiceStatus = TtsServiceStatus.Stopping;
-
-		// 1. Disconnect the WebSocket client if connected.
-		try
-		{
-			await ServiceClient.DisconnectAsync();
-
-			app.Logger.WriteLine( "[TextToSpeech] WebSocket client disconnected." );
-		}
-		catch ( Exception exception )
-		{
-			app.Logger.WriteLine( $"[TextToSpeech] Error disconnecting client: {exception.Message}" );
-		}
-
-		// 2. Kill the tracked service process if it is still alive.
-		if ( _serviceProcess != null && !_serviceProcess.HasExited )
-		{
-			try
-			{
-				app.Logger.WriteLine( $"[TextToSpeech] Killing tracked service process (PID {_serviceProcess.Id})..." );
-
-				_serviceProcess.Kill( entireProcessTree: true );
-
-				await _serviceProcess.WaitForExitAsync();
-
-				app.Logger.WriteLine( "[TextToSpeech] Tracked service process killed." );
-			}
-			catch ( Exception exception )
-			{
-				app.Logger.WriteLine( $"[TextToSpeech] Error killing tracked process: {exception.Message}" );
-			}
-		}
-
-		_serviceProcess?.Dispose();
-		_serviceProcess = null;
-
-		// 3. If the port is STILL in use, find and kill the owning process.
-		var webSocketUrl = RuntimeManager.LoadedManifest?.WebSocketUrl ?? "ws://localhost:18989";
-		var servicePort = new Uri( webSocketUrl ).Port;
-
-		if ( IsPortListening( servicePort ) )
-		{
-			app.Logger.WriteLine( $"[TextToSpeech] Port {servicePort} still in use after killing tracked process. Searching for owning process..." );
-
-			var killed = await TryKillProcessOnPortAsync( servicePort );
-
-			if ( killed )
-			{
-				app.Logger.WriteLine( $"[TextToSpeech] Owning process on port {servicePort} was killed." );
-			}
-			else
-			{
-				app.Logger.WriteLine( $"[TextToSpeech] Could not kill owning process on port {servicePort}. It may require elevated privileges." );
-			}
-		}
-
-		ServiceStatus = TtsServiceStatus.Stopped;
-		LastError = string.Empty;
-
-		app.Logger.WriteLine( "[TextToSpeech] <<< KillExistingServiceAsync" );
-	}
-
-	public async Task RestartServiceAsync()
-	{
-		var app = App.Instance!;
-
-		app.Logger.WriteLine( "[TextToSpeech] RestartServiceAsync >>>" );
-
-		await KillExistingServiceAsync();
-		await StartServiceAsync();
-
-		app.Logger.WriteLine( "[TextToSpeech] <<< RestartServiceAsync" );
-	}
-
-	public async Task TestSpeakAsync( string text, string? voiceSamplePath = null, int? streamChunkSize = null, int? targetBufferAheadMs = null )
+	public async Task TestSpeakAsync( string text )
 	{
 		var app = App.Instance!;
 
@@ -454,7 +504,12 @@ public sealed class TextToSpeech : IDisposable
 
 		try
 		{
-			await ServiceClient.SendSpeakRequestAsync( text, language: null, voiceSamplePath, streamChunkSize, targetBufferAheadMs );
+			var voiceSamplePath = GetVoiceSamplePath();
+
+			// Stop any ongoing TTS playback before starting a new stream.
+			app.AudioManager.StopTtsAudio();
+
+			await ServiceClient.SendSpeakRequestAsync( text, language: null, voiceSamplePath, StreamChunkSize, TargetBufferAheadMs );
 
 			LastError = string.Empty;
 
@@ -468,6 +523,117 @@ public sealed class TextToSpeech : IDisposable
 		}
 
 		app.Logger.WriteLine( "[TextToSpeech] <<< TestSpeakAsync" );
+	}
+
+	private async Task DisconnectClientAsync()
+	{
+		var app = App.Instance!;
+
+		try
+		{
+			await ServiceClient.DisconnectAsync();
+
+			app.Logger.WriteLine( "[TextToSpeech] WebSocket client disconnected." );
+		}
+		catch ( Exception exception )
+		{
+			app.Logger.WriteLine( $"[TextToSpeech] Error disconnecting client: {exception.Message}" );
+		}
+	}
+
+	private async Task KillTrackedServiceProcessAsync()
+	{
+		var app = App.Instance!;
+
+		if ( _serviceProcess == null || _serviceProcess.HasExited )
+		{
+			return;
+		}
+
+		try
+		{
+			app.Logger.WriteLine( $"[TextToSpeech] Killing tracked service process (PID {_serviceProcess.Id})..." );
+
+			_serviceProcess.Kill( entireProcessTree: true );
+
+			await _serviceProcess.WaitForExitAsync();
+
+			app.Logger.WriteLine( "[TextToSpeech] Tracked service process killed." );
+		}
+		catch ( Exception exception )
+		{
+			app.Logger.WriteLine( $"[TextToSpeech] Error killing tracked process: {exception.Message}" );
+		}
+	}
+
+	private void DisposeTrackedProcess()
+	{
+		_serviceProcess?.Dispose();
+		_serviceProcess = null;
+	}
+
+	private async Task TryKillListenerOnConfiguredPortAsync()
+	{
+		var app = App.Instance!;
+
+		var webSocketUrl = RuntimeManager.LoadedManifest?.WebSocketUrl ?? "ws://localhost:18989";
+		var servicePort = new Uri( webSocketUrl ).Port;
+
+		if ( !IsPortListening( servicePort ) )
+		{
+			return;
+		}
+
+		app.Logger.WriteLine( $"[TextToSpeech] Port {servicePort} still in use. Searching for owning process..." );
+
+		var killed = await TryKillProcessOnPortAsync( servicePort );
+
+		if ( killed )
+		{
+			app.Logger.WriteLine( $"[TextToSpeech] Owning process on port {servicePort} was killed." );
+		}
+		else
+		{
+			app.Logger.WriteLine( $"[TextToSpeech] Could not kill owning process on port {servicePort}. It may require elevated privileges." );
+		}
+	}
+
+	private async Task EnsureExistingServiceKilledAsync()
+	{
+		var app = App.Instance!;
+
+		app.Logger.WriteLine( "[TextToSpeech] EnsureExistingServiceKilledAsync >>>" );
+
+		_isIntentionalDisconnect = true;
+
+		try
+		{
+			await DisconnectClientAsync();
+			await KillTrackedServiceProcessAsync();
+			DisposeTrackedProcess();
+			await TryKillListenerOnConfiguredPortAsync();
+		}
+		finally
+		{
+			_isIntentionalDisconnect = false;
+		}
+
+		app.Logger.WriteLine( "[TextToSpeech] <<< EnsureExistingServiceKilledAsync" );
+	}
+
+	private static string? GetVoiceSamplePath()
+	{
+		var documentsFolder = Environment.GetFolderPath( Environment.SpecialFolder.MyDocuments );
+		var ttsFolder = Path.Combine( documentsFolder, "MarvinsAIRA Refactored", "TTS" );
+
+		var customPath = Path.Combine( ttsFolder, CustomVoiceSampleFileName );
+
+		if ( File.Exists( customPath ) )
+		{
+			return customPath;
+		}
+
+		return Path.Combine( ttsFolder, DefaultVoiceSampleFileName );
 	}
 
 	private static bool IsPortListening( int port )
@@ -529,7 +695,7 @@ public sealed class TextToSpeech : IDisposable
 					continue;
 				}
 
-				if ( !int.TryParse( parts[^1], out var pid ) || pid == 0 )
+				if ( !int.TryParse( parts[ ^1 ], out var pid ) || pid == 0 )
 				{
 					continue;
 				}
@@ -577,6 +743,230 @@ public sealed class TextToSpeech : IDisposable
 		}
 
 		return false;
+	}
+
+	private void StartWatchdog()
+	{
+		if ( _watchdogTask != null && !_watchdogTask.IsCompleted )
+		{
+			return;
+		}
+
+		_watchdogCts?.Dispose();
+		_watchdogCts = new CancellationTokenSource();
+
+		var cancellationToken = _watchdogCts.Token;
+
+		_watchdogTask = Task.Run( () => WatchdogLoopAsync( cancellationToken ) );
+
+		App.Instance!.Logger.WriteLine( "[TextToSpeech] Watchdog started." );
+	}
+
+	private void StopWatchdog()
+	{
+		if ( _watchdogCts == null )
+		{
+			return;
+		}
+
+		_watchdogCts.Cancel();
+		_watchdogCts.Dispose();
+		_watchdogCts = null;
+		_watchdogTask = null;
+
+		App.Instance!.Logger.WriteLine( "[TextToSpeech] Watchdog stopped." );
+	}
+
+	private async Task WatchdogLoopAsync( CancellationToken cancellationToken )
+	{
+		var app = App.Instance!;
+
+		app.Logger.WriteLine( "[TextToSpeech] WatchdogLoopAsync entered." );
+
+		try
+		{
+			while ( !cancellationToken.IsCancellationRequested )
+			{
+				await Task.Delay( WatchdogIntervalMs, cancellationToken );
+
+				if ( ServiceStatus == TtsServiceStatus.Running )
+				{
+					await RunHealthCheckAsync( cancellationToken );
+				}
+				else if ( ServiceStatus == TtsServiceStatus.Faulted && !_isAutoRestartInProgress )
+				{
+					await TryAutoRestartAsync();
+				}
+			}
+		}
+		catch ( OperationCanceledException )
+		{
+			// Expected on shutdown
+		}
+		catch ( Exception exception )
+		{
+			app.Logger.WriteLine( $"[TextToSpeech] WatchdogLoopAsync error: {exception.Message}" );
+		}
+
+		app.Logger.WriteLine( "[TextToSpeech] WatchdogLoopAsync exited." );
+	}
+
+	private async Task RunHealthCheckAsync( CancellationToken cancellationToken )
+	{
+		var app = App.Instance!;
+
+		// Check 1: If we launched the process, verify it is still alive.
+		if ( _serviceProcess != null )
+		{
+			try
+			{
+				if ( _serviceProcess.HasExited )
+				{
+					app.Logger.WriteLine( "[TextToSpeech] Watchdog: service process is dead." );
+
+					ServiceStatus = TtsServiceStatus.Faulted;
+					LastError = "Service process exited unexpectedly (watchdog).";
+
+					ServiceClient.AbortAndDisposeConnection();
+					DisposeTrackedProcess();
+
+					return;
+				}
+			}
+			catch ( InvalidOperationException )
+			{
+				// Process object disposed or not started — treat as dead.
+				app.Logger.WriteLine( "[TextToSpeech] Watchdog: service process handle invalid." );
+
+				ServiceStatus = TtsServiceStatus.Faulted;
+				LastError = "Service process handle invalid (watchdog).";
+
+				ServiceClient.AbortAndDisposeConnection();
+				DisposeTrackedProcess();
+
+				return;
+			}
+		}
+
+		// Check 2: WebSocket must be connected.
+		if ( !ServiceClient.IsConnected )
+		{
+			app.Logger.WriteLine( "[TextToSpeech] Watchdog: WebSocket not connected." );
+
+			ServiceStatus = TtsServiceStatus.Faulted;
+			LastError = "WebSocket disconnected (watchdog).";
+
+			return;
+		}
+
+		// Check 3: Ping/pong round-trip within timeout.
+		var pongReceived = new TaskCompletionSource<bool>( TaskCreationOptions.RunContinuationsAsynchronously );
+
+		void OnPong() => pongReceived.TrySetResult( true );
+
+		ServiceClient.PongReceived += OnPong;
+
+		try
+		{
+			await ServiceClient.SendPingAsync();
+
+			using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource( cancellationToken );
+			timeoutCts.CancelAfter( PingTimeoutMs );
+
+			try
+			{
+				await pongReceived.Task.WaitAsync( timeoutCts.Token );
+
+				LastHealthCheckTime = DateTime.Now;
+			}
+			catch ( OperationCanceledException ) when ( !cancellationToken.IsCancellationRequested )
+			{
+				app.Logger.WriteLine( "[TextToSpeech] Watchdog: ping timed out." );
+
+				ServiceStatus = TtsServiceStatus.Faulted;
+				LastError = "Ping timed out (watchdog).";
+
+				ServiceClient.AbortAndDisposeConnection();
+			}
+		}
+		catch ( OperationCanceledException )
+		{
+			throw; // Propagate watchdog-loop cancellation
+		}
+		catch ( Exception exception )
+		{
+			app.Logger.WriteLine( $"[TextToSpeech] Watchdog: ping failed: {exception.Message}" );
+
+			ServiceStatus = TtsServiceStatus.Faulted;
+			LastError = $"Ping failed: {exception.Message} (watchdog).";
+		}
+		finally
+		{
+			ServiceClient.PongReceived -= OnPong;
+		}
+	}
+
+	private async Task TryAutoRestartAsync()
+	{
+		var app = App.Instance!;
+
+		if ( _hasAttemptedAutoRestart )
+		{
+			return;
+		}
+
+		var settings = DataContext.DataContext.Instance.Settings;
+
+		if ( !settings.TextToSpeechAutoStartService )
+		{
+			return;
+		}
+
+		_hasAttemptedAutoRestart = true;
+		_isAutoRestartInProgress = true;
+
+		app.Logger.WriteLine( "[TextToSpeech] Watchdog: attempting auto-restart..." );
+
+		try
+		{
+			// Clean up before restarting
+			_isIntentionalDisconnect = true;
+
+			app.AudioManager.StopTtsAudio();
+
+			await DisconnectClientAsync();
+			await KillTrackedServiceProcessAsync();
+			DisposeTrackedProcess();
+
+			_isIntentionalDisconnect = false;
+
+			ServiceStatus = TtsServiceStatus.Stopped;
+			LastError = string.Empty;
+
+			await StartServiceAsync();
+
+			if ( ServiceStatus == TtsServiceStatus.Running )
+			{
+				app.Logger.WriteLine( "[TextToSpeech] Watchdog: auto-restart succeeded." );
+
+				_hasAttemptedAutoRestart = false; // Allow future restarts
+			}
+			else
+			{
+				app.Logger.WriteLine( $"[TextToSpeech] Watchdog: auto-restart failed (status: {ServiceStatus})." );
+			}
+		}
+		catch ( Exception exception )
+		{
+			app.Logger.WriteLine( $"[TextToSpeech] Watchdog: auto-restart error: {exception.Message}" );
+
+			ServiceStatus = TtsServiceStatus.Faulted;
+			LastError = $"Auto-restart failed: {exception.Message}";
+		}
+		finally
+		{
+			_isAutoRestartInProgress = false;
+		}
 	}
 
 	// TODO: Add pacing integration methods that coordinate with iRacing FPS data.

@@ -1,9 +1,6 @@
 
 using System.Windows;
 
-using MarvinsAIRARefactored.Classes;
-
-using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using UserControl = System.Windows.Controls.UserControl;
 
 namespace MarvinsAIRARefactored.Pages;
@@ -28,46 +25,11 @@ public partial class TextToSpeechPage : UserControl
 	{
 		var app = App.Instance!;
 
-		var settings = MarvinsAIRARefactored.DataContext.DataContext.Instance.Settings;
-
 		AppendDiagnostics( "Starting runtime install..." );
 
 		SetInstallButtonsEnabled( false );
 
-		var progress = new Progress<TtsInstallProgress>( report =>
-		{
-			Dispatcher.Invoke( () =>
-			{
-				InstallProgress_TextBlock.Text = $"[{report.Stage}] {report.Percent}% – {report.Message}";
-
-				AppendDiagnostics( $"[{report.Stage}] {report.Percent}% - {report.Message}" );
-			} );
-		} );
-
-		await app.TextToSpeech.InstallRuntimeAsync( progress );
-
-		InstallProgress_TextBlock.Text = string.Empty;
-
-		SetInstallButtonsEnabled( true );
-
-		RefreshStatusDisplay();
-	}
-
-	private async void RepairRuntime_MairaButton_Click( object sender, RoutedEventArgs e )
-	{
-		var app = App.Instance!;
-
-		var settings = MarvinsAIRARefactored.DataContext.DataContext.Instance.Settings;
-
-		AppendDiagnostics( "Removing existing runtime for reinstall..." );
-
-		SetInstallButtonsEnabled( false );
-
-		await app.TextToSpeech.RemoveRuntimeAsync();
-
-		AppendDiagnostics( "Starting fresh runtime install..." );
-
-		var progress = new Progress<TtsInstallProgress>( report =>
+		var progress = new Progress<Classes.TtsInstallProgress>( report =>
 		{
 			Dispatcher.Invoke( () =>
 			{
@@ -109,7 +71,13 @@ public partial class TextToSpeechPage : UserControl
 
 		AppendDiagnostics( "Starting service..." );
 
-		await app.TextToSpeech.StartServiceAsync();
+		var startTask = app.TextToSpeech.StartServiceAsync();
+
+		RefreshStatusDisplay();
+
+		await System.Windows.Threading.Dispatcher.Yield( System.Windows.Threading.DispatcherPriority.Render );
+
+		await startTask;
 
 		RefreshStatusDisplay();
 	}
@@ -123,42 +91,6 @@ public partial class TextToSpeechPage : UserControl
 		await app.TextToSpeech.StopServiceAsync();
 
 		RefreshStatusDisplay();
-	}
-
-	private async void RestartService_MairaButton_Click( object sender, RoutedEventArgs e )
-	{
-		var app = App.Instance!;
-
-		AppendDiagnostics( "Restarting service..." );
-
-		await app.TextToSpeech.RestartServiceAsync();
-
-		RefreshStatusDisplay();
-	}
-
-	private async void KillExistingService_MairaButton_Click( object sender, RoutedEventArgs e )
-	{
-		var app = App.Instance!;
-
-		AppendDiagnostics( "Killing existing service..." );
-
-		await app.TextToSpeech.KillExistingServiceAsync();
-
-		RefreshStatusDisplay();
-	}
-
-	private void BrowseVoiceSample_MairaButton_Click( object sender, RoutedEventArgs e )
-	{
-		var dialog = new OpenFileDialog
-		{
-			Filter = "WAV files (*.wav)|*.wav|All files (*.*)|*.*",
-			Title = "Select Voice Sample"
-		};
-
-		if ( dialog.ShowDialog() == true )
-		{
-			MarvinsAIRARefactored.DataContext.DataContext.Instance.Settings.TextToSpeechVoiceSamplePath = dialog.FileName;
-		}
 	}
 
 	private async void TestSpeak_MairaButton_Click( object sender, RoutedEventArgs e )
@@ -176,11 +108,9 @@ public partial class TextToSpeechPage : UserControl
 			return;
 		}
 
-		var voiceSamplePath = string.IsNullOrWhiteSpace( settings.TextToSpeechVoiceSamplePath ) ? null : settings.TextToSpeechVoiceSamplePath;
-
 		AppendDiagnostics( $"Sending test speak: \"{testPhrase}\"" );
 
-		await app.TextToSpeech.TestSpeakAsync( testPhrase, voiceSamplePath, settings.TextToSpeechStreamChunkSize, settings.TextToSpeechTargetBufferAheadMs );
+		await app.TextToSpeech.TestSpeakAsync( testPhrase );
 
 		RefreshStatusDisplay();
 	}
@@ -197,11 +127,12 @@ public partial class TextToSpeechPage : UserControl
 
 		tts.RuntimeManager.RefreshStatus();
 
-		RuntimeStatus_TextBlock.Text = tts.RuntimeStatus.ToString();
-		ServiceStatus_TextBlock.Text = tts.ServiceStatus.ToString();
-		ServiceUrl_TextBlock.Text = tts.RuntimeManager.LoadedManifest?.WebSocketUrl ?? "ws://localhost:18989";
+		ServiceStatus_TextBlock.Text = tts.DisplayedServiceStatus.ToString();
 
 		LastError_TextBlock.Text = tts.LastError;
+
+		var lastHealthCheck = tts.LastHealthCheckTime;
+		Watchdog_TextBlock.Text = lastHealthCheck.HasValue ? $"Last OK: {lastHealthCheck.Value:HH:mm:ss}" : "Idle";
 	}
 
 	private void AppendDiagnostics( string message )
@@ -215,7 +146,6 @@ public partial class TextToSpeechPage : UserControl
 	private void SetInstallButtonsEnabled( bool enabled )
 	{
 		InstallRuntime_MairaButton.IsEnabled = enabled;
-		RepairRuntime_MairaButton.IsEnabled = enabled;
 		RemoveRuntime_MairaButton.IsEnabled = enabled;
 	}
 

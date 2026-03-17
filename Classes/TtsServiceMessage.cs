@@ -6,7 +6,8 @@ namespace MarvinsAIRARefactored.Classes;
 ///
 /// MAIRA → Service (text frames):
 ///   { "type": "speak", "requestId": "…", "text": "…", "language": "…",
-///     "voiceSamplePath": "…", "streamChunkSize": N, "targetBufferAheadMs": N }
+///     "voiceSamplePath": "…", "streamChunkSize": N, "targetBufferAheadMs": N,
+///     "enableTextSplitting": bool, "temperature": float, "speed": float }
 ///   { "type": "cancel" }
 ///   { "type": "ping" }
 ///
@@ -49,4 +50,13 @@ public sealed class TtsServiceMessage
 
 	/// <summary>Error description (error messages only).</summary>
 	public string? Error { get; set; }
+
+	/// <summary>Whether to enable XTTS text splitting for longer inputs (optional, default false).</summary>
+	public bool? EnableTextSplitting { get; set; }
+
+	/// <summary>Sampling temperature for XTTS inference (optional, default 0.65).</summary>
+	public double? Temperature { get; set; }
+
+	/// <summary>Playback speed multiplier (optional, default 1.0).</summary>
+	public double? Speed { get; set; }
 }

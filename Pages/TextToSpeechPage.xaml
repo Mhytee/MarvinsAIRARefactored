@@ -37,7 +37,7 @@
             <StackPanel>
 
                 <Grid>
-                    
+
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="20" />
@@ -48,7 +48,7 @@
                                Style="{StaticResource MairaTextBlockStyle}"
                                Text="{Binding Localization[InstallStatus]}" />
 
-                    <TextBlock x:Name="RuntimeStatus_TextBlock"
+                    <TextBlock x:Name="ServiceStatus_TextBlock"
                                Grid.Column="2"
                                Style="{StaticResource MairaTextBlockStyle}"
                                d:Text="Not Installed" />
@@ -56,10 +56,8 @@
                 </Grid>
 
                 <Grid Margin="0,20,0,0">
-                    
+
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="20" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="20" />
                         <ColumnDefinition Width="*" />
@@ -70,13 +68,8 @@
                                           Label="{Binding Localization[InstallService]}"
                                           Click="InstallRuntime_MairaButton_Click" />
 
-                    <controls:MairaButton x:Name="RepairRuntime_MairaButton"
-                                          Grid.Column="2"
-                                          Label="{Binding Localization[ReinstallService]}"
-                                          Click="RepairRuntime_MairaButton_Click" />
-
                     <controls:MairaButton x:Name="RemoveRuntime_MairaButton"
-                                          Grid.Column="4"
+                                          Grid.Column="2"
                                           Label="{Binding Localization[RemoveService]}"
                                           Click="RemoveRuntime_MairaButton_Click" />
 
@@ -88,44 +81,6 @@
                            TextWrapping="Wrap"
                            Foreground="#AAAAAA"
                            Text="" />
-
-                <Grid>
-                    
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="20" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="10" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0"
-                               Grid.Column="0"
-                               Style="{StaticResource MairaTextBlockStyle}"
-                               Text="Service Status:" />
-
-                    <TextBlock x:Name="ServiceStatus_TextBlock"
-                               Grid.Row="0"
-                               Grid.Column="2"
-                               Style="{StaticResource MairaTextBlockStyle}"
-                               Text="Stopped" />
-
-                    <TextBlock Grid.Row="2"
-                               Grid.Column="0"
-                               Style="{StaticResource MairaTextBlockStyle}"
-                               Text="Service URL:" />
-
-                    <TextBlock x:Name="ServiceUrl_TextBlock"
-                               Grid.Row="2"
-                               Grid.Column="2"
-                               Style="{StaticResource MairaTextBlockStyle}"
-                               Text="" />
-
-                </Grid>
 
                 <Grid Margin="0,20,0,0">
                     <Grid.ColumnDefinitions>
@@ -146,25 +101,6 @@
 
                 </Grid>
 
-                <Grid Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="20" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <controls:MairaButton x:Name="RestartService_MairaButton"
-                                          Grid.Column="0"
-                                          Label="Restart Service"
-                                          Click="RestartService_MairaButton_Click" />
-
-                    <controls:MairaButton x:Name="KillExistingService_MairaButton"
-                                          Grid.Column="2"
-                                          Label="Kill Existing Service"
-                                          Click="KillExistingService_MairaButton_Click" />
-
-                </Grid>
-
             </StackPanel>
 
         </controls:MairaGroupBox>
@@ -175,43 +111,6 @@
 
                 <controls:MairaTextBox Label="Test Phrase"
                                        Value="{Binding Settings.TextToSpeechTestPhrase, Mode=TwoWay}" />
-
-                <Grid Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <controls:MairaTextBox Grid.Column="0"
-                                           Label="Voice Sample Path"
-                                           Value="{Binding Settings.TextToSpeechVoiceSamplePath, Mode=TwoWay}" />
-
-                    <controls:MairaButton x:Name="BrowseVoiceSample_MairaButton"
-                                          Grid.Column="2"
-                                          Label="Browse"
-                                          Click="BrowseVoiceSample_MairaButton_Click" />
-
-                </Grid>
-
-                <Grid Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="20" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="20" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <controls:MairaTextBox Grid.Column="0"
-                                           Label="Stream Chunk Size"
-                                           Value="{Binding Settings.TextToSpeechStreamChunkSizeString, Mode=TwoWay}" />
-
-                    <controls:MairaTextBox Grid.Column="2"
-                                           Label="Buffer Ahead (ms)"
-                                           Value="{Binding Settings.TextToSpeechTargetBufferAheadMsString, Mode=TwoWay}" />
-
-                </Grid>
 
                 <controls:MairaButton x:Name="TestSpeak_MairaButton"
                                       Margin="0,20,0,0"
@@ -243,6 +142,25 @@
                                TextWrapping="Wrap"
                                Foreground="#FF6666"
                                Text="" />
+
+                </Grid>
+
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Watchdog:" />
+
+                    <TextBlock x:Name="Watchdog_TextBlock"
+                               Grid.Column="2"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               Text="Idle" />
 
                 </Grid>
 

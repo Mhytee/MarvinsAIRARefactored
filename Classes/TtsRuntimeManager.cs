@@ -489,7 +489,22 @@ public sealed class TtsRuntimeManager
 		{
 			if ( Directory.Exists( RuntimeRoot ) )
 			{
-				await Task.Run( () => Directory.Delete( RuntimeRoot, true ) );
+              const int maxRetries = 5;
+				const int delayMs = 1000;
+
+				for ( var attempt = 1; attempt <= maxRetries; attempt++ )
+				{
+					try
+					{
+						await Task.Run( () => Directory.Delete( RuntimeRoot, true ) );
+						break;
+					}
+					catch ( UnauthorizedAccessException ) when ( attempt < maxRetries )
+					{
+						app.Logger.WriteLine( $"[TtsRuntimeManager] Delete attempt {attempt}/{maxRetries} failed (file locked), retrying in {delayMs}ms..." );
+						await Task.Delay( delayMs );
+					}
+				}
 			}
 
 			LoadedManifest = null;

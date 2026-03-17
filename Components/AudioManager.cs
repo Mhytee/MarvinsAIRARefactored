@@ -24,7 +24,7 @@ public sealed class AudioManager : IDisposable
 	private MasteringVoice? _masteringVoice;
 
 	private SourceVoice? _ttsVoice;
-	private DataStream? _ttsDataStream;
+	private readonly List<DataStream> _ttsSubmittedStreams = [];
 
 	private readonly Dictionary<string, DateTime> _debounceMap = [];
 
@@ -314,12 +314,16 @@ public sealed class AudioManager : IDisposable
 	}
 
 	/// <summary>
-	/// Play raw PCM16 audio bytes through XAudio2.
+	/// Append a raw PCM16 audio chunk to the TTS streaming playback queue.
 	///
 	/// Locked audio contract (must match the XTTS Python service):
 	///   PCM16 · mono · 24000 Hz · little-endian · no WAV header
 	///
-	/// Stops any previous TTS playback before starting a new one.
+	/// On the first chunk a persistent <see cref="SourceVoice"/> is created and
+	/// started. Subsequent chunks are submitted to the same voice's buffer queue
+	/// and play continuously without restarting playback. XAudio2 plays queued
+	/// buffers in submission order with no gaps.
+	///
 	/// Auto-opens the audio device if it is not already open.
 	/// </summary>
 	public void PlayTtsAudio( byte[] pcm16Data, int sampleRate = 24000 )
@@ -336,29 +340,45 @@ public sealed class AudioManager : IDisposable
 				return;
 			}
 
-			// Stop and release any previous TTS playback
-			DisposeTtsPlayback();
+			// Create a persistent SourceVoice on the first chunk of a stream.
+			// The voice stays alive across chunks so XAudio2 plays them back-to-back.
+			if ( _ttsVoice == null )
+			{
+				var waveFormat = new WaveFormat( sampleRate, 16, 1 );
 
-			// PCM16 mono at the XTTS native sample rate
-			var waveFormat = new WaveFormat( sampleRate, 16, 1 );
+				_ttsVoice = new SourceVoice( _xaudio2, waveFormat );
+				_ttsVoice.Start();
 
-			// Pin the byte array so XAudio2 can read from it safely
-			_ttsDataStream = DataStream.Create( pcm16Data, true, false );
+				app.Logger.WriteLine( $"[AudioManager] TTS streaming voice created ({sampleRate} Hz PCM16 mono)." );
+			}
+
+			// Dispose DataStreams for buffers that XAudio2 has already finished playing.
+			// BuffersQueued tells us how many submitted buffers are still pending or active.
+			var buffersQueued = _ttsVoice.State.BuffersQueued;
+			var finishedCount = _ttsSubmittedStreams.Count - buffersQueued;
+
+			for ( var i = 0; i < finishedCount; i++ )
+			{
+				_ttsSubmittedStreams[ i ].Dispose();
+			}
+
+			if ( finishedCount > 0 )
+			{
+				_ttsSubmittedStreams.RemoveRange( 0, finishedCount );
+			}
+
+			// Pin the PCM byte array in a DataStream so XAudio2 can read from it.
+			var dataStream = DataStream.Create( pcm16Data, true, false );
+			_ttsSubmittedStreams.Add( dataStream );
 
 			var audioBuffer = new AudioBuffer
 			{
-				Stream = _ttsDataStream,
+				Stream = dataStream,
 				AudioBytes = pcm16Data.Length,
-				Flags = BufferFlags.EndOfStream
+				Flags = BufferFlags.None // No EndOfStream — more chunks may follow
 			};
 
-			_ttsVoice = new SourceVoice( _xaudio2, waveFormat );
 			_ttsVoice.SubmitSourceBuffer( audioBuffer, null );
-			_ttsVoice.Start();
-
-			var durationMs = pcm16Data.Length / ( sampleRate * 2 ) * 1000;
-
-			app.Logger.WriteLine( $"[AudioManager] TTS playback started: {pcm16Data.Length} bytes (~{durationMs}ms at {sampleRate} Hz)" );
 		}
 	}
 
@@ -370,7 +390,17 @@ public sealed class AudioManager : IDisposable
 		}
 	}
 
-	/// <summary>Cleans up TTS SourceVoice and DataStream. Must be called within _lock.</summary>
+	/// <summary>
+	/// Stops TTS playback and releases the SourceVoice and all pinned DataStreams.
+	/// Must be called within <see cref="_lock"/>.
+	///
+	/// Important: Do NOT call FlushSourceBuffers() before Dispose(). Flushing
+	/// triggers OnBufferEnd callbacks asynchronously on XAudio2's native audio
+	/// thread. If Dispose (DestroyVoice) runs before those callbacks complete,
+	/// the managed callback shadow is already gone and a NullReferenceException
+	/// occurs in VoiceShadow.OnBufferEndImpl. DestroyVoice already waits for the
+	/// audio thread to go idle and guarantees no further callbacks will fire.
+	/// </summary>
 	private void DisposeTtsPlayback()
 	{
 		if ( _ttsVoice != null )
@@ -378,7 +408,6 @@ public sealed class AudioManager : IDisposable
 			try
 			{
 				_ttsVoice.Stop();
-				_ttsVoice.FlushSourceBuffers();
 			}
 			catch
 			{
@@ -389,11 +418,13 @@ public sealed class AudioManager : IDisposable
 			_ttsVoice = null;
 		}
 
-		if ( _ttsDataStream != null )
+		// Dispose all pinned DataStreams that were submitted to the voice
+		foreach ( var dataStream in _ttsSubmittedStreams )
 		{
-			_ttsDataStream.Dispose();
-			_ttsDataStream = null;
+			dataStream.Dispose();
 		}
+
+		_ttsSubmittedStreams.Clear();
 	}
 
 	public void Dispose()

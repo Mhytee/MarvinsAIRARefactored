@@ -1,8 +1,8 @@
 """
-MAIRA XTTS Service – Real v1
-==============================
+MAIRA XTTS Service – v2 (streaming)
+=====================================
 WebSocket service implementing the MAIRA <-> XTTS wire protocol
-with REAL Coqui XTTS v2 inference (full synthesis, no streaming yet).
+with Coqui XTTS v2 streaming inference.
 
 Binary audio contract (locked):
   Format:    PCM16 (signed 16-bit integer)
@@ -18,7 +18,8 @@ Binary audio contract (locked):
 Wire protocol (JSON text frames, camelCase keys):
   MAIRA -> Service:
     { "type": "speak", "requestId": "…", "text": "…", "language": "…",
-      "voiceSamplePath": "…", "streamChunkSize": N, "targetBufferAheadMs": N }
+      "voiceSamplePath": "…", "streamChunkSize": N, "targetBufferAheadMs": N,
+      "enableTextSplitting": bool, "temperature": float, "speed": float }
     { "type": "cancel" }
     { "type": "ping" }
 
@@ -31,18 +32,19 @@ Wire protocol (JSON text frames, camelCase keys):
   Service -> MAIRA (binary):
     Raw PCM16 mono 24000 Hz little-endian audio bytes (see contract above).
 
+Implemented in v2:
+  - inference_stream() for chunked streaming (audio plays before synthesis completes).
+  - Chunked binary frame sending, one PCM16 frame per stream chunk.
+  - Request cancellation via cancel flag checked between stream chunks.
+  - Blocking inference runs in executor to keep event loop responsive.
+  - Speaker conditioning latent cache (small LRU, keyed by path + file identity).
+  - Per-request telemetry logging (cache hit, conditioning time, TTFC, RTF, etc.).
+  - Chunk pacing based on targetBufferAheadMs (wall-clock vs audio-duration tracking).
+
 TODO (future passes):
-  - Switch from full model.inference() to model.inference_stream() for
-    chunked streaming so audio can begin playing before synthesis completes.
-  - Implement chunked binary frame sending honoring streamChunkSize and
-    targetBufferAheadMs for pacing.
-  - Support request cancellation during active inference (cancel flag
-    checked between stream chunks).
-  - Run blocking inference in asyncio.to_thread() so the event loop stays
-    responsive during synthesis.
-  - Cache speaker conditioning latents for repeated voice sample paths.
   - Handle concurrent requests (queue or reject while busy).
   - GPU memory management and graceful model unloading.
+  - Optional DeepSpeed support behind a config flag.
 
 Usage:
   python service/tts_service.py
@@ -54,6 +56,9 @@ import json
 import os
 import sys
 import time
+import queue
+import threading
+from collections import OrderedDict
 
 # -- Force UTF-8 on stdout/stderr for Windows compatibility --------
 os.environ["PYTHONIOENCODING"] = "utf-8"
@@ -125,6 +130,19 @@ AUDIO_SAMPLE_WIDTH = 2      # bytes per sample (16-bit signed)
 AUDIO_CHANNELS = 1          # mono
 
 # ──────────────────────────────────────────────────────────────────────
+# Internal quality / latency profile defaults
+# ──────────────────────────────────────────────────────────────────────
+#
+# Tuning knobs for the XTTS inference pipeline.  These defaults are
+# used when the MAIRA speak request does not provide overrides.
+# All new request fields are optional and backward-compatible.
+#
+STREAM_CHUNK_SIZE_DEFAULT = 20        # tokens per streaming chunk
+ENABLE_TEXT_SPLITTING_DEFAULT = False  # safe for short race calls
+TEMPERATURE_DEFAULT = 0.65            # XTTS default sampling temperature
+SPEED_DEFAULT = 1.0                   # playback speed multiplier
+
+# ──────────────────────────────────────────────────────────────────────
 # Globals (set once during startup by load_model)
 # ──────────────────────────────────────────────────────────────────────
 
@@ -132,6 +150,18 @@ _xtts_model: "Xtts | None" = None
 _xtts_config: "XttsConfig | None" = None
 _device: str = "cpu"
 _busy: bool = False
+_cancel_requested: bool = False
+
+# ──────────────────────────────────────────────────────────────────────
+# Speaker conditioning cache (small LRU)
+# ──────────────────────────────────────────────────────────────────────
+#
+# Key:   (normalized_path, last_write_time_ns, file_size)
+# Value: (gpt_cond_latent, speaker_embedding, cached_at_timestamp)
+#
+_CONDITIONING_CACHE_MAX = 4
+_conditioning_cache: OrderedDict = OrderedDict()
+_conditioning_cache_lock = threading.Lock()
 
 # ──────────────────────────────────────────────────────────────────────
 # Helpers
@@ -178,6 +208,55 @@ def waveform_to_pcm16_bytes(wav) -> bytes:
     # float32 -> int16 via numpy to guarantee little-endian output
     pcm = (arr * 32767).astype(np.dtype("<i2"))
     return pcm.tobytes()
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Speaker conditioning (cached)
+# ──────────────────────────────────────────────────────────────────────
+
+def _make_conditioning_cache_key(voice_sample_path: str) -> tuple:
+    """Build a cache key from the normalized path, mtime, and size."""
+    norm = os.path.normcase(os.path.normpath(voice_sample_path))
+    stat = os.stat(norm)
+    return (norm, stat.st_mtime_ns, stat.st_size)
+
+
+def get_or_compute_conditioning(voice_sample_path: str):
+    """
+    Return conditioning latents for the given voice sample.
+
+    Uses a small LRU cache keyed by (path, mtime_ns, size) so repeated
+    requests with the same unchanged file skip the expensive computation.
+
+    Returns: (gpt_cond_latent, speaker_embedding, cache_hit, elapsed_s)
+    """
+    key = _make_conditioning_cache_key(voice_sample_path)
+    basename = os.path.basename(voice_sample_path)
+
+    with _conditioning_cache_lock:
+        if key in _conditioning_cache:
+            entry = _conditioning_cache[key]
+            _conditioning_cache.move_to_end(key)
+            log(f"  Conditioning cache HIT for {basename}")
+            return entry[0], entry[1], True, 0.0
+
+    log(f"  Conditioning cache MISS for {basename}")
+    t0 = time.perf_counter()
+
+    gpt_cond_latent, speaker_embedding = _xtts_model.get_conditioning_latents(
+        audio_path=[voice_sample_path]
+    )
+
+    elapsed = time.perf_counter() - t0
+    log(f"  Conditioning computed in {elapsed:.2f}s")
+
+    with _conditioning_cache_lock:
+        _conditioning_cache[key] = (gpt_cond_latent, speaker_embedding, time.time())
+        while len(_conditioning_cache) > _CONDITIONING_CACHE_MAX:
+            evicted_key, _ = _conditioning_cache.popitem(last=False)
+            log(f"  Conditioning cache evicted: {evicted_key[0]}")
+
+    return gpt_cond_latent, speaker_embedding, False, elapsed
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -245,24 +324,19 @@ async def handle_ping(ws) -> None:
 
 async def handle_speak(ws, msg: dict) -> None:
     """
-    Handle a speak request with REAL XTTS v2 synthesis.
+    Handle a speak request with streaming XTTS v2 synthesis.
 
-    Current approach (v1 – full synthesis, single binary frame):
-      1. Send a JSON status message (synthesizing).
-      2. Compute speaker conditioning from voiceSamplePath.
-      3. Run full model.inference() (blocking, single-shot).
-      4. Convert the output waveform to PCM16 bytes.
-      5. Send one binary frame containing the entire PCM16 payload.
-      6. Send a JSON completed message.
-
-    TODO: Switch to model.inference_stream() for chunked output.
-    TODO: Send multiple smaller binary frames respecting streamChunkSize.
-    TODO: Honour targetBufferAheadMs for pacing.
-    TODO: Run inference in asyncio.to_thread() to keep the event loop alive.
-    TODO: Support cancellation via a shared flag checked between chunks.
-    TODO: Cache conditioning latents when voiceSamplePath is unchanged.
+    Flow:
+      1. Send a JSON status frame.
+      2. Resolve speaker conditioning (cached or computed, off event loop).
+      3. Run inference_stream() in a worker thread, piping PCM16 chunks
+         through a queue back to the event loop.
+      4. Send each PCM16 chunk as a separate binary WebSocket frame.
+         If targetBufferAheadMs is set, pace sends so the buffered audio
+         lead at MAIRA stays near the requested target.
+      5. Send a JSON completed frame with per-request telemetry.
     """
-    global _busy
+    global _busy, _cancel_requested
 
     request_id = msg.get("requestId", "")
 
@@ -276,18 +350,24 @@ async def handle_speak(ws, msg: dict) -> None:
         return
 
     _busy = True
+    _cancel_requested = False
 
     try:
         text = msg.get("text", "")
         language = msg.get("language") or "en"
         voice_sample_path = msg.get("voiceSamplePath", "")
-        # Pacing params – logged for visibility but not yet used.
-        stream_chunk_size = msg.get("streamChunkSize")
+        stream_chunk_size = msg.get("streamChunkSize") or STREAM_CHUNK_SIZE_DEFAULT
         target_buffer_ahead_ms = msg.get("targetBufferAheadMs")
+        enable_text_splitting = msg.get("enableTextSplitting", ENABLE_TEXT_SPLITTING_DEFAULT)
+        temperature = msg.get("temperature") or TEMPERATURE_DEFAULT
+        speed = msg.get("speed") or SPEED_DEFAULT
 
         log(f"  speak: id={request_id} lang={language} text={text!r}")
         log(f"         voice={voice_sample_path!r}")
         log(f"         chunkSize={stream_chunk_size} bufferAhead={target_buffer_ahead_ms}")
+        log(f"         textSplit={enable_text_splitting} temp={temperature} speed={speed} device={_device}")
+
+        request_t0 = time.perf_counter()
 
         # 1. Status
         await ws.send(make_message(type="status", requestId=request_id))
@@ -305,62 +385,130 @@ async def handle_speak(ws, msg: dict) -> None:
                 f"Voice sample not found: {voice_sample_path!r}"
             )
 
-        # 2. Speaker conditioning
-        # TODO: Cache latents when the same voice sample is used repeatedly.
-        log("  Computing speaker conditioning...")
-        t0 = time.perf_counter()
-
-        gpt_cond_latent, speaker_embedding = (
-            _xtts_model.get_conditioning_latents(audio_path=[voice_sample_path])
+        # 2. Speaker conditioning (off event loop, cached)
+        gpt_cond_latent, speaker_embedding, cache_hit, cond_elapsed = (
+            await asyncio.to_thread(
+                get_or_compute_conditioning, voice_sample_path
+            )
         )
 
-        cond_time = time.perf_counter() - t0
-        log(f"  Conditioning done in {cond_time:.2f}s.")
+        # 3. Streaming inference in worker thread -> queue -> websocket
+        chunk_q: queue.Queue[bytes | None] = queue.Queue()
+        inference_error: list[Exception] = []
+        total_pcm_bytes = 0
+        total_samples = 0
 
-        # 3. Full inference (blocking)
-        # TODO: Move to asyncio.to_thread() once stable.
-        # TODO: Switch to inference_stream() for chunked output.
-        log("  Running XTTS inference...")
-        t0 = time.perf_counter()
+        def produce_chunks() -> None:
+            """Run inference_stream in a background thread, push PCM16 chunks."""
+            nonlocal total_pcm_bytes, total_samples
+            try:
+                chunks = _xtts_model.inference_stream(
+                    text=text,
+                    language=language,
+                    gpt_cond_latent=gpt_cond_latent,
+                    speaker_embedding=speaker_embedding,
+                    stream_chunk_size=stream_chunk_size,
+                    enable_text_splitting=enable_text_splitting,
+                    temperature=temperature,
+                    speed=speed,
+                )
+                for wav_chunk in chunks:
+                    if _cancel_requested:
+                        log("  Inference cancelled by client.")
+                        break
+                    pcm = waveform_to_pcm16_bytes(wav_chunk)
+                    total_pcm_bytes += len(pcm)
+                    total_samples += len(pcm) // AUDIO_SAMPLE_WIDTH
+                    chunk_q.put(pcm)
+            except Exception as exc:
+                inference_error.append(exc)
+            finally:
+                chunk_q.put(None)  # sentinel
 
-        out = _xtts_model.inference(
-            text=text,
-            language=language,
-            gpt_cond_latent=gpt_cond_latent,
-            speaker_embedding=speaker_embedding,
-        )
+        loop = asyncio.get_running_loop()
+        producer_future = loop.run_in_executor(None, produce_chunks)
 
-        infer_time = time.perf_counter() - t0
-        wav = out["wav"]  # torch.Tensor, numpy.ndarray, or list
+        # 4. Consume chunks, pace sending, and send binary frames
+        #
+        # Pacing algorithm (active when targetBufferAheadMs > 0):
+        #   chunk_duration_s    = PCM bytes / (sample_rate * sample_width)
+        #   total_audio_sent_s  = cumulative audio duration of all sent chunks
+        #   elapsed_wall_s      = wall time since first chunk send
+        #   buffer_ahead_s      = total_audio_sent_s - elapsed_wall_s
+        #
+        # After each send, if buffer_ahead_s exceeds the target we sleep
+        # the difference.  If buffer is at or below target, send immediately.
+        # When targetBufferAheadMs is None or 0, pacing is disabled.
 
-        # Normalize to 1-D numpy array for safe sample counting.
-        if isinstance(wav, torch.Tensor):
-            wav_arr = wav.detach().cpu().float().numpy()
-        elif isinstance(wav, np.ndarray):
-            wav_arr = wav
-        else:
-            wav_arr = np.asarray(wav, dtype=np.float32)
-        if wav_arr.ndim > 1:
-            wav_arr = wav_arr.squeeze()
-        num_samples = wav_arr.shape[-1]
-        duration_s = num_samples / AUDIO_SAMPLE_RATE
-        rtf = infer_time / max(duration_s, 0.001)
-        log(
-            f"  Inference done: {infer_time:.2f}s wall, "
-            f"{duration_s:.2f}s audio, RTF={rtf:.2f}"
-        )
+        pacing_enabled = bool(target_buffer_ahead_ms)
+        target_ahead_s = (target_buffer_ahead_ms / 1000.0) if pacing_enabled else 0.0
+        first_chunk_sent = False
+        time_to_first_chunk = 0.0
+        chunks_sent = 0
+        total_audio_sent_s = 0.0
+        send_start_time = 0.0
+        total_pacing_sleep_s = 0.0
+        paced_chunk_count = 0
 
-        # 4. Convert to PCM16
-        pcm_bytes = waveform_to_pcm16_bytes(wav)
-        log(
-            f"  PCM16: {len(pcm_bytes)} bytes "
-            f"({duration_s:.2f}s @ {AUDIO_SAMPLE_RATE} Hz mono 16-bit LE)"
-        )
+        while True:
+            pcm_chunk = await asyncio.to_thread(chunk_q.get)
+            if pcm_chunk is None:
+                break
+            if _cancel_requested:
+                break
 
-        # 5. Send one binary frame with the full audio payload
-        # TODO: Split into multiple frames sized by streamChunkSize.
-        await ws.send(pcm_bytes)
-        log(f"  -> binary audio ({len(pcm_bytes)} bytes)")
+            # Audio duration of this chunk (PCM16 mono at AUDIO_SAMPLE_RATE)
+            chunk_duration_s = len(pcm_chunk) / (AUDIO_SAMPLE_RATE * AUDIO_SAMPLE_WIDTH)
+
+            if not first_chunk_sent:
+                time_to_first_chunk = time.perf_counter() - request_t0
+                send_start_time = time.perf_counter()
+                first_chunk_sent = True
+
+            await ws.send(pcm_chunk)
+            chunks_sent += 1
+            total_audio_sent_s += chunk_duration_s
+
+            # Pace: if buffer lead exceeds target, sleep the overshoot
+            if pacing_enabled:
+                elapsed_wall_s = time.perf_counter() - send_start_time
+                buffer_ahead_s = total_audio_sent_s - elapsed_wall_s
+                sleep_s = 0.0
+
+                if buffer_ahead_s > target_ahead_s:
+                    sleep_s = buffer_ahead_s - target_ahead_s
+                    total_pacing_sleep_s += sleep_s
+                    paced_chunk_count += 1
+                    await asyncio.sleep(sleep_s)
+
+                log(
+                    f"  chunk[{chunks_sent - 1}] "
+                    f"dur={chunk_duration_s:.3f}s "
+                    f"wall={elapsed_wall_s:.3f}s "
+                    f"ahead={buffer_ahead_s:.3f}s "
+                    f"sleep={sleep_s:.3f}s"
+                )
+
+        await producer_future
+
+        if inference_error:
+            raise inference_error[0]
+
+        # 5. Telemetry
+        total_wall = time.perf_counter() - request_t0
+        audio_duration = total_samples / AUDIO_SAMPLE_RATE if total_samples else 0.0
+        rtf = total_wall / max(audio_duration, 0.001)
+
+        log(f"  Telemetry: cacheHit={cache_hit} condTime={cond_elapsed:.2f}s")
+        log(f"             firstChunk={time_to_first_chunk:.3f}s wallTime={total_wall:.2f}s")
+        log(f"             audio={audio_duration:.2f}s pcm={total_pcm_bytes}B chunks={chunks_sent}")
+        log(f"             RTF={rtf:.2f} device={_device}")
+        if pacing_enabled:
+            log(
+                f"             pacing: target={target_ahead_s:.3f}s "
+                f"totalSleep={total_pacing_sleep_s:.3f}s "
+                f"pacedChunks={paced_chunk_count}/{chunks_sent}"
+            )
 
         # 6. Completed
         await ws.send(make_message(type="completed", requestId=request_id))
@@ -374,15 +522,14 @@ async def handle_speak(ws, msg: dict) -> None:
         )
     finally:
         _busy = False
+        _cancel_requested = False
 
 
 async def handle_cancel(ws) -> None:
-    """
-    Acknowledge a cancel request.
-    TODO: Set a cancellation flag checked between stream chunks once
-          inference_stream() is implemented.
-    """
-    log("  -> completed (cancel acknowledged)")
+    """Signal cancellation of the active speak request."""
+    global _cancel_requested
+    _cancel_requested = True
+    log("  -> completed (cancel requested)")
     await ws.send(make_message(type="completed", requestId=""))
 
 

@@ -7,6 +7,5 @@ public enum TtsRuntimeStatus
 	Installing,
 	Installed,
 	Broken,
-	UpdateAvailable,
 	Removing
 }

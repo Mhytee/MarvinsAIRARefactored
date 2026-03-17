@@ -32,10 +32,11 @@ public sealed class TtsServiceClient : IDisposable
 	public event Action<TtsServiceMessage>? StatusReceived;
 	public event Action<byte[]>? AudioChunkReceived;
 	public event Action<string>? Completed;
+	public event Action? PongReceived;
 
 	public void Dispose()
 	{
-		_ = DisconnectAsync();
+		AbortAndDisposeConnection();
 	}
 
 	public async Task ConnectAsync( string webSocketUrl, CancellationToken cancellationToken = default )
@@ -125,7 +126,26 @@ public sealed class TtsServiceClient : IDisposable
 		app.Logger.WriteLine( "[TtsServiceClient] <<< DisconnectAsync" );
 	}
 
-	public async Task SendSpeakRequestAsync( string text, string? language = null, string? voiceSamplePath = null, int? streamChunkSize = null, int? targetBufferAheadMs = null )
+	/// <summary>
+	/// Synchronous best-effort abort for app-exit cleanup.
+	/// Cancels the receive loop, aborts the WebSocket, and disposes resources
+	/// without awaiting any async operations.
+	/// </summary>
+	public void AbortAndDisposeConnection()
+	{
+		try { _receiveCts?.Cancel(); } catch { }
+
+		try { _webSocket?.Abort(); } catch { }
+		try { _webSocket?.Dispose(); } catch { }
+		_webSocket = null;
+
+		_receiveLoopTask = null;
+
+		try { _receiveCts?.Dispose(); } catch { }
+		_receiveCts = null;
+	}
+
+	public async Task SendSpeakRequestAsync( string text, string? language = null, string? voiceSamplePath = null, int? streamChunkSize = null, int? targetBufferAheadMs = null, bool? enableTextSplitting = null, double? temperature = null, double? speed = null )
 	{
 		var app = App.Instance!;
 
@@ -139,7 +159,10 @@ public sealed class TtsServiceClient : IDisposable
 			Language = language,
 			VoiceSamplePath = voiceSamplePath,
 			StreamChunkSize = streamChunkSize,
-			TargetBufferAheadMs = targetBufferAheadMs
+			TargetBufferAheadMs = targetBufferAheadMs,
+			EnableTextSplitting = enableTextSplitting,
+			Temperature = temperature,
+			Speed = speed
 		};
 
 		await SendMessageAsync( message );
@@ -293,7 +316,7 @@ public sealed class TtsServiceClient : IDisposable
 					break;
 
 				case "pong":
-					// no-op, service is alive
+					PongReceived?.Invoke();
 					break;
 
 				// TODO: Handle "audio_chunk" messages with base64 payload if binary is not used.

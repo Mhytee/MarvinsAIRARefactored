@@ -353,7 +353,7 @@ public partial class App : Application
 
 		_ = SpeechToText.DisableAsync();
 
-		try { TextToSpeech.Dispose(); } catch { }
+		try { TextToSpeech.ShutdownForAppExit(); } catch { }
 
 		Simulator.Shutdown();
 		AdminBoxx.Shutdown();
