@@ -382,6 +382,23 @@ public sealed class AudioManager : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// Reports whether TTS audio is still actively playing through XAudio2.
+	/// True while the TTS <see cref="SourceVoice"/> exists and has queued or
+	/// in-progress buffers. This remains true after XTTS generation completes
+	/// until the last audio buffer finishes playback.
+	/// </summary>
+	public bool IsTtsAudioPlaying
+	{
+		get
+		{
+			using ( _lock.EnterScope() )
+			{
+				return _ttsVoice != null && _ttsVoice.State.BuffersQueued > 0;
+			}
+		}
+	}
+
 	public void StopTtsAudio()
 	{
 		using ( _lock.EnterScope() )

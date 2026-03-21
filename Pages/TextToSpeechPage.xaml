@@ -26,7 +26,7 @@
                 
                 <controls:MairaSwitch Margin="0,10,0,0"
                                       IsOn="{Binding Settings.TextToSpeechAutoStartService, Mode=TwoWay}"
-                                      Label="{Binding Localization[AutoStartServiceWhenEnabled]}" />
+                                      Label="Automatically start the XTTS service when MAIRA launches" />
 
             </StackPanel>
 
@@ -102,6 +102,34 @@
                 </Grid>
 
             </StackPanel>
+
+        </controls:MairaGroupBox>
+
+        <controls:MairaGroupBox Label="VOICE SETTINGS">
+
+            <Grid>
+
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <controls:MairaKnob Grid.Column="0"
+                                    Label="Temperature"
+                                    Value="{Binding Settings.TextToSpeechTemperature, Mode=TwoWay}"
+                                    ValueString="{Binding Settings.TextToSpeechTemperatureString}"
+                                    StepSize="0.01"
+                                    DefaultValue="0.65" />
+
+                <controls:MairaKnob Grid.Column="2"
+                                    Label="Speed"
+                                    Value="{Binding Settings.TextToSpeechSpeed, Mode=TwoWay}"
+                                    ValueString="{Binding Settings.TextToSpeechSpeedString}"
+                                    StepSize="0.05"
+                                    DefaultValue="1" />
+
+            </Grid>
 
         </controls:MairaGroupBox>
 

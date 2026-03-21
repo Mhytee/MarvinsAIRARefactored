@@ -31,6 +31,7 @@ public partial class MainWindow : Window
 		Sounds,
 		SpeechToText,
 		TextToSpeech,
+		Commentary,
 		TradingPaints,
 		Graph,
 		Simulator,
@@ -52,6 +53,7 @@ public partial class MainWindow : Window
 	public static readonly SoundsPage _soundsPage = new();
 	public static readonly SpeechToTextPage _speechToTextPage = new();
 	public static readonly TextToSpeechPage _textToSpeechPage = new();
+	public static readonly CommentaryPage _commentaryPage = new();
 	public static readonly TradingPaintsPage _tradingPaintsPage = new();
 	public static readonly GraphPage _graphPage = new();
 	public static readonly SimulatorPage _simulatorPage = new();

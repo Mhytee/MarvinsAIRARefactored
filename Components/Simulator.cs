@@ -28,46 +28,61 @@ public partial class Simulator
 
 	public IntPtr? WindowHandle { get; private set; } = null;
 
+	public float AirTemp { get; private set; } = 0f;
 	public List<IRacingSdkSessionInfo.DriverInfoModel.DriverTireModel>? AvailableTires = null;
-	public bool BrakeABSactive { get; private set; } = false;
 	public float Brake { get; private set; } = 0f;
-	public int[] CarIdxLap {  get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
+	public bool BrakeABSactive { get; private set; } = false;
+	public int[] CarIdxBestLapNum { get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
+	public float[] CarIdxBestLapTime { get; private set; } = new float[ IRacingSdkConst.MaxNumCars ];
+	public int[] CarIdxClassPosition { get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
+	public float[] CarIdxEstTime { get; private set; } = new float[ IRacingSdkConst.MaxNumCars ];
+	public float[] CarIdxF2Time { get; private set; } = new float[ IRacingSdkConst.MaxNumCars ];
+	public int[] CarIdxFastRepairsUsed { get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
+	public int[] CarIdxLap { get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
+	public int[] CarIdxLapCompleted { get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
 	public float[] CarIdxLapDistPct { get; private set; } = new float[ IRacingSdkConst.MaxNumCars ];
+	public float[] CarIdxLastLapTime { get; private set; } = new float[ IRacingSdkConst.MaxNumCars ];
 	public bool[] CarIdxOnPitRoad { get; private set; } = new bool[ IRacingSdkConst.MaxNumCars ];
 	public int[] CarIdxPosition { get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
+	public int[] CarIdxSessionFlags { get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
+	public int[] CarIdxTrackSurface { get; private set; } = new int[ IRacingSdkConst.MaxNumCars ];
 	public string CarScreenName { get; private set; } = string.Empty;
 	public string CarSetupName { get; private set; } = string.Empty;
 	public float[] CFShockVel_ST { get; private set; } = new float[ SamplesPerFrame360Hz ];
 	public float Clutch { get; private set; } = 0f;
 	public float[] CRShockVel_ST { get; private set; } = new float[ SamplesPerFrame360Hz ];
 	public float CurrentRpmSpeedRatio { get; private set; } = 0f;
-	public int CurrentTireIndex { get; private set; } = -1;
 	public string CurrentTireCompoundType { get; private set; } = string.Empty;
+	public int CurrentTireIndex { get; private set; } = -1;
 	public int DisplayUnits { get; private set; } = 0;
 	public float FrameRate { get; private set; } = 0;
 	public int Gear { get; private set; } = 0;
 	public float GpuUsage { get; private set; } = 0f;
-	public float LongitudinalGForce { get; private set; } = 0f;
-	public float LateralGForce { get; private set; } = 0f;
 	public bool IsConnected { get => _irsdk.IsConnected; }
 	public bool IsOnTrack { get; private set; } = false;
 	public bool IsReplayPlaying { get; private set; } = false;
-	public int Lap { get; private set;  } = 0;
+	public int Lap { get; private set; } = 0;
 	public float LapDist { get; private set; } = 0;
 	public float LapDistPct { get; private set; } = 0f;
 	public int LastRadioTransmitCarIdx { get; private set; } = -1;
 	public float LatAccel { get; private set; } = 0f;
+	public float LateralGForce { get; private set; } = 0f;
 	public int LeagueID { get; private set; } = 0;
 	public float[] LFShockVel_ST { get; private set; } = new float[ SamplesPerFrame360Hz ];
 	public bool LoadNumTextures { get; private set; } = false;
 	public float LongAccel { get; private set; } = 0f;
+	public float LongitudinalGForce { get; private set; } = 0f;
 	public float[] LRShockVel_ST { get; private set; } = new float[ SamplesPerFrame360Hz ];
 	public int NumForwardGears { get; private set; } = 0;
+	public int PaceCarIdx { get; private set; } = -1;
 	public IRacingSdkEnum.PaceMode PaceMode { get; private set; } = IRacingSdkEnum.PaceMode.NotPacing;
+	public bool PitsOpen { get; private set; } = false;
 	public int PlayerCarIdx { get; private set; } = 0;
 	public IRacingSdkEnum.TrkLoc PlayerTrackSurface { get; private set; } = IRacingSdkEnum.TrkLoc.NotInWorld;
 	public IRacingSdkEnum.TrkSurf PlayerTrackSurfaceMaterial { get; private set; } = IRacingSdkEnum.TrkSurf.SurfaceNotInWorld;
+	public float Precipitation { get; private set; } = 0f;
 	public int RadioTransmitCarIdx { get; private set; } = -1;
+	public float RelativeHumidity { get; private set; } = 0f;
 	public int ReplayFrameNumEnd { get; private set; } = 1;
 	public bool ReplayPlaySlowMotion { get; private set; } = false;
 	public int ReplayPlaySpeed { get; private set; } = 1;
@@ -78,11 +93,15 @@ public partial class Simulator
 	public int SeriesID { get; private set; } = 0;
 	public IRacingSdkEnum.Flags SessionFlags { get; private set; } = 0;
 	public int SessionID { get; private set; } = 0;
+	public int SessionLapsRemainEx { get; private set; } = 0;
 	public int SessionNum { get; private set; } = 0;
+	public IRacingSdkEnum.SessionState SessionState { get; private set; } = 0;
 	public double SessionTime { get; private set; } = 0f;
+	public double SessionTimeRemain { get; private set; } = 0;
 	public float ShiftLightsFirstRPM { get; private set; } = 0f;
 	public float ShiftLightsShiftRPM { get; private set; } = 0f;
 	public string SimMode { get; private set; } = string.Empty;
+	public int Skies { get; private set; } = 0;
 	public float Speed { get; private set; } = 0f;
 	public bool SteeringFFBEnabled { get; private set; } = false;
 	public float SteeringOffsetInDegrees { get; private set; } = 0f;
@@ -92,15 +111,19 @@ public partial class Simulator
 	public float[] SteeringWheelTorque_ST { get; private set; } = new float[ SamplesPerFrame360Hz ];
 	public float Throttle { get; private set; } = 0f;
 	public string TimeOfDay { get; private set; } = string.Empty;
-	public string TrackDisplayName { get; private set; } = string.Empty;
 	public string TrackConfigName { get; private set; } = string.Empty;
+	public string TrackDisplayName { get; private set; } = string.Empty;
 	public float TrackLength { get; private set; } = 0f;
+	public float TrackTempCrew { get; private set; } = 0f;
+	public int TrackWetness { get; private set; } = 0;
 	public string UserName { get; private set; } = string.Empty;
 	public float Velocity { get; private set; } = 0f;
 	public float VelocityX { get; private set; } = 0f;
 	public float VelocityY { get; private set; } = 0f;
 	public bool WasOnTrack { get; private set; } = false;
 	public bool WeatherDeclaredWet { get; private set; } = false;
+	public float WindDir { get; private set; } = 0f;
+	public float WindVel { get; private set; } = 0f;
 	public float YawNorth { get; private set; } = 0f;
 	public float YawRate { get; private set; } = 0f;
 
@@ -113,13 +136,24 @@ public partial class Simulator
 	private IRacingSdkEnum.Flags? _sessionFlagsLastFrame = null;
 	private int? _currentTireIndexLastFrame = null;
 
+	private IRacingSdkDatum? _airTempDatum = null;
 	private IRacingSdkDatum? _brakeABSactiveDatum = null;
 	private IRacingSdkDatum? _brakeDatum = null;
+	private IRacingSdkDatum? _carIdxBestLapNumDatum = null;
+	private IRacingSdkDatum? _carIdxBestLapTimeDatum = null;
+	private IRacingSdkDatum? _carIdxClassPositionDatum = null;
+	private IRacingSdkDatum? _carIdxEstTimeDatum = null;
+	private IRacingSdkDatum? _carIdxF2TimeDatum = null;
+	private IRacingSdkDatum? _carIdxFastRepairsUsedDatum = null;
+	private IRacingSdkDatum? _carIdxLapCompletedDatum = null;
 	private IRacingSdkDatum? _carIdxLapDatum = null;
 	private IRacingSdkDatum? _carIdxLapDistPctDatum = null;
-	private IRacingSdkDatum? _carIdxPositionDatum = null;
+	private IRacingSdkDatum? _carIdxLastLapTimeDatum = null;
 	private IRacingSdkDatum? _carIdxOnPitRoadDatum = null;
+	private IRacingSdkDatum? _carIdxPositionDatum = null;
+	private IRacingSdkDatum? _carIdxSessionFlagsDatum = null;
 	private IRacingSdkDatum? _carIdxTireCompoundDatum = null;
+	private IRacingSdkDatum? _carIdxTrackSurfaceDatum = null;
 	private IRacingSdkDatum? _cfShockVel_STDatum = null;
 	private IRacingSdkDatum? _clutchDatum = null;
 	private IRacingSdkDatum? _crShockVel_STDatum = null;
@@ -138,10 +172,13 @@ public partial class Simulator
 	private IRacingSdkDatum? _longAccelDatum = null;
 	private IRacingSdkDatum? _lrShockVel_STDatum = null;
 	private IRacingSdkDatum? _paceModeDatum = null;
+	private IRacingSdkDatum? _pitsOpenDatum = null;
 	private IRacingSdkDatum? _playerCarIdxDatum = null;
 	private IRacingSdkDatum? _playerTrackSurfaceDatum = null;
 	private IRacingSdkDatum? _playerTrackSurfaceMaterialDatum = null;
+	private IRacingSdkDatum? _precipitationDatum = null;
 	private IRacingSdkDatum? _radioTransmitCarIdxDatum = null;
+	private IRacingSdkDatum? _relativeHumidityDatum = null;
 	private IRacingSdkDatum? _replayFrameNumEndDatum = null;
 	private IRacingSdkDatum? _replayPlaySlowMotionDatum = null;
 	private IRacingSdkDatum? _replayPlaySpeedDatum = null;
@@ -149,17 +186,25 @@ public partial class Simulator
 	private IRacingSdkDatum? _rpmDatum = null;
 	private IRacingSdkDatum? _rrShockVel_STDatum = null;
 	private IRacingSdkDatum? _sessionFlagsDatum = null;
+	private IRacingSdkDatum? _sessionLapsRemainExDatum = null;
 	private IRacingSdkDatum? _sessionNumDatum = null;
+	private IRacingSdkDatum? _sessionStateDatum = null;
 	private IRacingSdkDatum? _sessionTimeDatum = null;
+	private IRacingSdkDatum? _sessionTimeRemainDatum = null;
+	private IRacingSdkDatum? _skiesDatum = null;
 	private IRacingSdkDatum? _speedDatum = null;
 	private IRacingSdkDatum? _steeringFFBEnabledDatum = null;
 	private IRacingSdkDatum? _steeringWheelAngleDatum = null;
 	private IRacingSdkDatum? _steeringWheelAngleMaxDatum = null;
 	private IRacingSdkDatum? _steeringWheelTorque_STDatum = null;
 	private IRacingSdkDatum? _throttleDatum = null;
+	private IRacingSdkDatum? _trackTempCrewDatum = null;
+	private IRacingSdkDatum? _trackWetnessDatum = null;
 	private IRacingSdkDatum? _velocityXDatum = null;
 	private IRacingSdkDatum? _velocityYDatum = null;
 	private IRacingSdkDatum? _weatherDeclaredWetDatum = null;
+	private IRacingSdkDatum? _windDirDatum = null;
+	private IRacingSdkDatum? _windVelDatum = null;
 	private IRacingSdkDatum? _yawNorthDatum = null;
 	private IRacingSdkDatum? _yawRateDatum = null;
 
@@ -280,19 +325,18 @@ public partial class Simulator
 		_telemetryDataInitialized = false;
 		_waitingForFirstSessionInfo = false;
 
+		AirTemp = 0f;
 		AvailableTires = null;
-		BrakeABSactive = false;
 		Brake = 0f;
+		BrakeABSactive = false;
 		CarScreenName = string.Empty;
 		CarSetupName = string.Empty;
 		Clutch = 0f;
 		CurrentRpmSpeedRatio = 0f;
-		CurrentTireIndex = -1;
 		CurrentTireCompoundType = string.Empty;
+		CurrentTireIndex = -1;
 		DisplayUnits = 0;
 		Gear = 0;
-		LongitudinalGForce = 0f;
-		LateralGForce = 0f;
 		IsOnTrack = false;
 		IsReplayPlaying = false;
 		Lap = 0;
@@ -300,44 +344,68 @@ public partial class Simulator
 		LapDistPct = 0f;
 		LastRadioTransmitCarIdx = -1;
 		LatAccel = 0f;
+		LateralGForce = 0f;
 		LoadNumTextures = false;
 		LongAccel = 0f;
+		LongitudinalGForce = 0f;
 		NumForwardGears = 0;
+		PaceCarIdx = -1;
 		PaceMode = IRacingSdkEnum.PaceMode.NotPacing;
+		PitsOpen = false;
 		PlayerCarIdx = 0;
 		PlayerTrackSurface = IRacingSdkEnum.TrkLoc.NotInWorld;
 		PlayerTrackSurfaceMaterial = IRacingSdkEnum.TrkSurf.SurfaceNotInWorld;
+		Precipitation = 0f;
 		RadioTransmitCarIdx = -1;
+		RelativeHumidity = 0f;
 		ReplayFrameNumEnd = 1;
 		ReplayPlaySlowMotion = false;
 		ReplayPlaySpeed = 1;
 		RPM = 0f;
 		SessionFlags = 0;
 		SessionID = 0;
+		SessionLapsRemainEx = 0;
 		SessionNum = 0;
+		SessionState = 0;
 		SessionTime = 0;
-		Speed = 0f;
+		SessionTimeRemain = 0;
 		ShiftLightsFirstRPM = 0f;
 		ShiftLightsShiftRPM = 0f;
 		SimMode = string.Empty;
+		Skies = 0;
+		Speed = 0f;
 		SteeringFFBEnabled = false;
 		SteeringOffsetInDegrees = 0f;
 		SteeringRatio = 10f;
 		SteeringWheelAngle = 0f;
 		SteeringWheelAngleMax = 0f;
 		Throttle = 0f;
-		TrackDisplayName = string.Empty;
 		TrackConfigName = string.Empty;
+		TrackDisplayName = string.Empty;
 		TrackLength = 0f;
+		TrackTempCrew = 0f;
+		TrackWetness = 0;
 		UserName = string.Empty;
 		Velocity = 0f;
 		VelocityX = 0f;
 		VelocityY = 0f;
 		WasOnTrack = false;
 		WeatherDeclaredWet = false;
+		WindDir = 0f;
+		WindVel = 0f;
 		YawNorth = 0f;
 		YawRate = 0f;
 
+		Array.Clear( CarIdxBestLapNum );
+		Array.Clear( CarIdxBestLapTime );
+		Array.Clear( CarIdxClassPosition );
+		Array.Clear( CarIdxEstTime );
+		Array.Clear( CarIdxF2Time );
+		Array.Clear( CarIdxFastRepairsUsed );
+		Array.Clear( CarIdxLapCompleted );
+		Array.Clear( CarIdxLastLapTime );
+		Array.Clear( CarIdxSessionFlags );
+		Array.Clear( CarIdxTrackSurface );
 		Array.Clear( CFShockVel_ST );
 		Array.Clear( CRShockVel_ST );
 		Array.Clear( LFShockVel_ST );
@@ -371,6 +439,10 @@ public partial class Simulator
 
 			app.SteeringEffects.SimulatorDisconnected();
 			app.SpeechToText.SimulatorDisconnected();
+			app.CommentaryEventDetector.Reset();
+			app.BroadcastDirector.Reset();
+			app.CameraDirector.Reset();
+			app.Commentary.Reset();
 			app.TimingMarkers.Reset();
 
 			app.UpdateGripOMeterWindowVisibility();
@@ -396,6 +468,8 @@ public partial class Simulator
 
 		CarSetupName = Path.GetFileNameWithoutExtension( sessionInfo.DriverInfo.DriverSetupName ).ToLower();
 
+		PaceCarIdx = sessionInfo.DriverInfo.PaceCarIdx;
+
 		NumForwardGears = sessionInfo.DriverInfo.DriverCarGearNumForward;
 
 		ShiftLightsFirstRPM = sessionInfo.DriverInfo.DriverCarSLFirstRPM;
@@ -420,6 +494,9 @@ public partial class Simulator
 
 		TrackDisplayName = sessionInfo.WeekendInfo.TrackDisplayName ?? string.Empty;
 		TrackConfigName = sessionInfo.WeekendInfo.TrackConfigName ?? string.Empty;
+		SeriesID = sessionInfo.WeekendInfo.SeriesID;
+		LeagueID = sessionInfo.WeekendInfo.LeagueID;
+		TimeOfDay = sessionInfo.WeekendInfo.WeekendOptions.TimeOfDay;
 
 		if ( sessionInfo.CarSetup?.Chassis?.Front?.SteeringOffset != null )
 		{
@@ -456,11 +533,7 @@ public partial class Simulator
 		{
 			SteeringRatio = 10f;
 		}
-
-		SeriesID = sessionInfo.WeekendInfo.SeriesID;
-		LeagueID = sessionInfo.WeekendInfo.LeagueID;
-		TimeOfDay = sessionInfo.WeekendInfo.WeekendOptions.TimeOfDay;
-
+		
 		var match = TrackLengthRegex().Match( sessionInfo.WeekendInfo.TrackLength );
 
 		if ( match.Success )
@@ -532,13 +605,24 @@ public partial class Simulator
 
 		if ( !_telemetryDataInitialized )
 		{
+			_airTempDatum = _irsdk.Data.TelemetryDataProperties[ "AirTemp" ];
 			_brakeABSactiveDatum = _irsdk.Data.TelemetryDataProperties[ "BrakeABSactive" ];
 			_brakeDatum = _irsdk.Data.TelemetryDataProperties[ "Brake" ];
+			_carIdxBestLapNumDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxBestLapNum" ];
+			_carIdxBestLapTimeDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxBestLapTime" ];
+			_carIdxClassPositionDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxClassPosition" ];
+			_carIdxEstTimeDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxEstTime" ];
+			_carIdxF2TimeDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxF2Time" ];
+			_carIdxFastRepairsUsedDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxFastRepairsUsed" ];
+			_carIdxLapCompletedDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxLapCompleted" ];
 			_carIdxLapDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxLap" ];
 			_carIdxLapDistPctDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxLapDistPct" ];
-			_carIdxPositionDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxPosition" ];
+			_carIdxLastLapTimeDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxLastLapTime" ];
 			_carIdxOnPitRoadDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxOnPitRoad" ];
+			_carIdxPositionDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxPosition" ];
+			_carIdxSessionFlagsDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxSessionFlags" ];
 			_carIdxTireCompoundDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxTireCompound" ];
+			_carIdxTrackSurfaceDatum = _irsdk.Data.TelemetryDataProperties[ "CarIdxTrackSurface" ];
 			_clutchDatum = _irsdk.Data.TelemetryDataProperties[ "Clutch" ];
 			_displayUnitsDatum = _irsdk.Data.TelemetryDataProperties[ "DisplayUnits" ];
 			_frameRateDatum = _irsdk.Data.TelemetryDataProperties[ "FrameRate" ];
@@ -553,26 +637,37 @@ public partial class Simulator
 			_loadNumTexturesDatum = _irsdk.Data.TelemetryDataProperties[ "LoadNumTextures" ];
 			_longAccelDatum = _irsdk.Data.TelemetryDataProperties[ "LongAccel" ];
 			_paceModeDatum = _irsdk.Data.TelemetryDataProperties[ "PaceMode" ];
+			_pitsOpenDatum = _irsdk.Data.TelemetryDataProperties[ "PitsOpen" ];
 			_playerCarIdxDatum = _irsdk.Data.TelemetryDataProperties[ "PlayerCarIdx" ];
 			_playerTrackSurfaceDatum = _irsdk.Data.TelemetryDataProperties[ "PlayerTrackSurface" ];
 			_playerTrackSurfaceMaterialDatum = _irsdk.Data.TelemetryDataProperties[ "PlayerTrackSurfaceMaterial" ];
+			_precipitationDatum = _irsdk.Data.TelemetryDataProperties[ "Precipitation" ];
 			_radioTransmitCarIdxDatum = _irsdk.Data.TelemetryDataProperties[ "RadioTransmitCarIdx" ];
+			_relativeHumidityDatum = _irsdk.Data.TelemetryDataProperties[ "RelativeHumidity" ];
 			_replayFrameNumEndDatum = _irsdk.Data.TelemetryDataProperties[ "ReplayFrameNumEnd" ];
 			_replayPlaySlowMotionDatum = _irsdk.Data.TelemetryDataProperties[ "ReplayPlaySlowMotion" ];
 			_replayPlaySpeedDatum = _irsdk.Data.TelemetryDataProperties[ "ReplayPlaySpeed" ];
 			_rpmDatum = _irsdk.Data.TelemetryDataProperties[ "RPM" ];
 			_sessionFlagsDatum = _irsdk.Data.TelemetryDataProperties[ "SessionFlags" ];
+			_sessionLapsRemainExDatum = _irsdk.Data.TelemetryDataProperties[ "SessionLapsRemainEx" ];
 			_sessionNumDatum = _irsdk.Data.TelemetryDataProperties[ "SessionNum" ];
+			_sessionStateDatum = _irsdk.Data.TelemetryDataProperties[ "SessionState" ];
 			_sessionTimeDatum = _irsdk.Data.TelemetryDataProperties[ "SessionTime" ];
+			_sessionTimeRemainDatum = _irsdk.Data.TelemetryDataProperties[ "SessionTimeRemain" ];
+			_skiesDatum = _irsdk.Data.TelemetryDataProperties[ "Skies" ];
 			_speedDatum = _irsdk.Data.TelemetryDataProperties[ "Speed" ];
 			_steeringFFBEnabledDatum = _irsdk.Data.TelemetryDataProperties[ "SteeringFFBEnabled" ];
 			_steeringWheelAngleDatum = _irsdk.Data.TelemetryDataProperties[ "SteeringWheelAngle" ];
 			_steeringWheelAngleMaxDatum = _irsdk.Data.TelemetryDataProperties[ "SteeringWheelAngleMax" ];
 			_steeringWheelTorque_STDatum = _irsdk.Data.TelemetryDataProperties[ "SteeringWheelTorque_ST" ];
 			_throttleDatum = _irsdk.Data.TelemetryDataProperties[ "Throttle" ];
+			_trackTempCrewDatum = _irsdk.Data.TelemetryDataProperties[ "TrackTempCrew" ];
+			_trackWetnessDatum = _irsdk.Data.TelemetryDataProperties[ "TrackWetness" ];
 			_velocityXDatum = _irsdk.Data.TelemetryDataProperties[ "VelocityX" ];
 			_velocityYDatum = _irsdk.Data.TelemetryDataProperties[ "VelocityY" ];
 			_weatherDeclaredWetDatum = _irsdk.Data.TelemetryDataProperties[ "WeatherDeclaredWet" ];
+			_windDirDatum = _irsdk.Data.TelemetryDataProperties[ "WindDir" ];
+			_windVelDatum = _irsdk.Data.TelemetryDataProperties[ "WindVel" ];
 			_yawNorthDatum = _irsdk.Data.TelemetryDataProperties[ "YawNorth" ];
 			_yawRateDatum = _irsdk.Data.TelemetryDataProperties[ "YawRate" ];
 
@@ -632,8 +727,9 @@ public partial class Simulator
 
 		// update non-array telemetry data properties
 
-		BrakeABSactive = _irsdk.Data.GetBool( _brakeABSactiveDatum );
+		AirTemp = _irsdk.Data.GetFloat( _airTempDatum );
 		Brake = _irsdk.Data.GetFloat( _brakeDatum );
+		BrakeABSactive = _irsdk.Data.GetBool( _brakeABSactiveDatum );
 		Clutch = _irsdk.Data.GetFloat( _clutchDatum );
 		DisplayUnits = _irsdk.Data.GetInt( _displayUnitsDatum );
 		FrameRate = _irsdk.Data.GetFloat( _frameRateDatum );
@@ -648,25 +744,36 @@ public partial class Simulator
 		LoadNumTextures = _irsdk.Data.GetBool( _loadNumTexturesDatum );
 		LongAccel = _irsdk.Data.GetFloat( _longAccelDatum );
 		PaceMode = (IRacingSdkEnum.PaceMode) _irsdk.Data.GetInt( _paceModeDatum );
+		PitsOpen = _irsdk.Data.GetBool( _pitsOpenDatum );
 		PlayerCarIdx = _irsdk.Data.GetInt( _playerCarIdxDatum );
 		PlayerTrackSurface = (IRacingSdkEnum.TrkLoc) _irsdk.Data.GetInt( _playerTrackSurfaceDatum );
 		PlayerTrackSurfaceMaterial = (IRacingSdkEnum.TrkSurf) _irsdk.Data.GetInt( _playerTrackSurfaceMaterialDatum );
+		Precipitation = _irsdk.Data.GetFloat( _precipitationDatum );
 		RadioTransmitCarIdx = _irsdk.Data.GetInt( _radioTransmitCarIdxDatum );
+		RelativeHumidity = _irsdk.Data.GetFloat( _relativeHumidityDatum );
 		ReplayFrameNumEnd = _irsdk.Data.GetInt( _replayFrameNumEndDatum );
 		ReplayPlaySlowMotion = _irsdk.Data.GetBool( _replayPlaySlowMotionDatum );
 		ReplayPlaySpeed = _irsdk.Data.GetInt( _replayPlaySpeedDatum );
 		RPM = _irsdk.Data.GetFloat( _rpmDatum );
 		SessionFlags = (IRacingSdkEnum.Flags) _irsdk.Data.GetBitField( _sessionFlagsDatum );
+		SessionLapsRemainEx = _irsdk.Data.GetInt( _sessionLapsRemainExDatum );
 		SessionNum = _irsdk.Data.GetInt( _sessionNumDatum );
+		SessionState = (IRacingSdkEnum.SessionState) _irsdk.Data.GetInt( _sessionStateDatum );
 		SessionTime = _irsdk.Data.GetDouble( _sessionTimeDatum );
+		SessionTimeRemain = _irsdk.Data.GetDouble( _sessionTimeRemainDatum );
+		Skies = _irsdk.Data.GetInt( _skiesDatum );
 		Speed = _irsdk.Data.GetFloat( _speedDatum );
 		SteeringFFBEnabled = _irsdk.Data.GetBool( _steeringFFBEnabledDatum );
 		SteeringWheelAngle = _irsdk.Data.GetFloat( _steeringWheelAngleDatum );
 		SteeringWheelAngleMax = _irsdk.Data.GetFloat( _steeringWheelAngleMaxDatum );
 		Throttle = _irsdk.Data.GetFloat( _throttleDatum );
+		TrackTempCrew = _irsdk.Data.GetFloat( _trackTempCrewDatum );
+		TrackWetness = _irsdk.Data.GetInt( _trackWetnessDatum );
 		VelocityX = _irsdk.Data.GetFloat( _velocityXDatum );
 		VelocityY = _irsdk.Data.GetFloat( _velocityYDatum );
 		WeatherDeclaredWet = _irsdk.Data.GetBool( _weatherDeclaredWetDatum );
+		WindDir = _irsdk.Data.GetFloat( _windDirDatum );
+		WindVel = _irsdk.Data.GetFloat( _windVelDatum );
 		YawNorth = _irsdk.Data.GetFloat( _yawNorthDatum );
 		YawRate = _irsdk.Data.GetFloat( _yawRateDatum );
 
@@ -697,10 +804,20 @@ public partial class Simulator
 
 		// update array telemetry data properties
 
-		_irsdk.Data.GetIntArray( _carIdxLapDatum, CarIdxLap, 0, _carIdxLapDatum!.Count );
-		_irsdk.Data.GetFloatArray( _carIdxLapDistPctDatum, CarIdxLapDistPct, 0, _carIdxLapDistPctDatum!.Count );
-		_irsdk.Data.GetIntArray( _carIdxPositionDatum, CarIdxPosition, 0, _carIdxPositionDatum!.Count );
 		_irsdk.Data.GetBoolArray( _carIdxOnPitRoadDatum, CarIdxOnPitRoad, 0, _carIdxOnPitRoadDatum!.Count );
+		_irsdk.Data.GetFloatArray( _carIdxBestLapTimeDatum, CarIdxBestLapTime, 0, _carIdxBestLapTimeDatum!.Count );
+		_irsdk.Data.GetFloatArray( _carIdxEstTimeDatum, CarIdxEstTime, 0, _carIdxEstTimeDatum!.Count );
+		_irsdk.Data.GetFloatArray( _carIdxF2TimeDatum, CarIdxF2Time, 0, _carIdxF2TimeDatum!.Count );
+		_irsdk.Data.GetFloatArray( _carIdxLapDistPctDatum, CarIdxLapDistPct, 0, _carIdxLapDistPctDatum!.Count );
+		_irsdk.Data.GetFloatArray( _carIdxLastLapTimeDatum, CarIdxLastLapTime, 0, _carIdxLastLapTimeDatum!.Count );
+		_irsdk.Data.GetIntArray( _carIdxBestLapNumDatum, CarIdxBestLapNum, 0, _carIdxBestLapNumDatum!.Count );
+		_irsdk.Data.GetIntArray( _carIdxClassPositionDatum, CarIdxClassPosition, 0, _carIdxClassPositionDatum!.Count );
+		_irsdk.Data.GetIntArray( _carIdxFastRepairsUsedDatum, CarIdxFastRepairsUsed, 0, _carIdxFastRepairsUsedDatum!.Count );
+		_irsdk.Data.GetIntArray( _carIdxLapCompletedDatum, CarIdxLapCompleted, 0, _carIdxLapCompletedDatum!.Count );
+		_irsdk.Data.GetIntArray( _carIdxLapDatum, CarIdxLap, 0, _carIdxLapDatum!.Count );
+		_irsdk.Data.GetIntArray( _carIdxPositionDatum, CarIdxPosition, 0, _carIdxPositionDatum!.Count );
+		_irsdk.Data.GetIntArray( _carIdxSessionFlagsDatum, CarIdxSessionFlags, 0, _carIdxSessionFlagsDatum!.Count );
+		_irsdk.Data.GetIntArray( _carIdxTrackSurfaceDatum, CarIdxTrackSurface, 0, _carIdxTrackSurfaceDatum!.Count );
 
 		// get next 360 Hz shock velocity samples
 

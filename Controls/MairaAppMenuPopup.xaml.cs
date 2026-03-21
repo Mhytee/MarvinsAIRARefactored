@@ -107,6 +107,9 @@ namespace MarvinsAIRARefactored.Controls
 				case AppPage.TextToSpeech:
 					return "advanced/text-to-speech/";
 
+				case AppPage.Commentary:
+					return "advanced/commentary/";
+
 				case AppPage.TradingPaints:
 					return "advanced/trading-paints/";
 
@@ -268,6 +271,12 @@ namespace MarvinsAIRARefactored.Controls
 
 			AppMenuItems.Add( new AppMenuItem
 			{
+				AppPage = AppPage.Commentary,
+				PageUserControl = _commentaryPage
+			} );
+
+			AppMenuItems.Add( new AppMenuItem
+			{
 				AppPage = AppPage.TradingPaints,
 				PageUserControl = _tradingPaintsPage
 			} );
@@ -341,6 +350,7 @@ namespace MarvinsAIRARefactored.Controls
 				AppPage.Sounds => _soundsPage,
 				AppPage.SpeechToText => _speechToTextPage,
 				AppPage.TextToSpeech => _textToSpeechPage,
+				AppPage.Commentary => _commentaryPage,
 				AppPage.TradingPaints => _tradingPaintsPage,
 				AppPage.Graph => _graphPage,
 				AppPage.Simulator => _simulatorPage,
@@ -403,6 +413,10 @@ namespace MarvinsAIRARefactored.Controls
 
 					case AppPage.TextToSpeech:
 						menuItem.DisplayName = localization[ "TextToSpeech" ];
+						break;
+
+					case AppPage.Commentary:
+						menuItem.DisplayName = "Commentary";
 						break;
 
 					case AppPage.TradingPaints:
@@ -482,6 +496,10 @@ namespace MarvinsAIRARefactored.Controls
 
 				case AppPage.TextToSpeech:
 					SelectedAppPageText = localization[ "TextToSpeech_UC" ];
+					break;
+
+				case AppPage.Commentary:
+					SelectedAppPageText = "COMMENTARY";
 					break;
 
 				case AppPage.TradingPaints:

@@ -28,6 +28,7 @@ public sealed class TextToSpeech : IDisposable
 	private const string CustomVoiceSampleFileName = "announcer_custom.wav";
 	private const int WatchdogIntervalMs = 5000;
 	private const int PingTimeoutMs = 3000;
+	private const int ActiveSpeakStallTimeoutMs = 15000;
 
 	private Process? _serviceProcess;
 	private bool _isIntentionalDisconnect;
@@ -35,9 +36,25 @@ public sealed class TextToSpeech : IDisposable
 	private Task? _watchdogTask;
 	private bool _isAutoRestartInProgress;
 	private bool _hasAttemptedAutoRestart;
+	private bool _isSpeakActive;
+	private DateTime _lastServiceActivityTime;
 
 	public TtsRuntimeManager RuntimeManager { get; } = new();
 	public TtsServiceClient ServiceClient { get; } = new();
+
+	/// <summary>
+	/// Indicates whether the XTTS service is actively generating/streaming audio.
+	/// This clears when the service reports completion, even if audio playback
+	/// is still in progress.
+	/// </summary>
+	public bool IsSpeakActive => _isSpeakActive;
+
+	/// <summary>
+	/// Broad busy signal: true while XTTS is generating <em>or</em> while
+	/// XAudio2 is still playing queued TTS audio buffers. Use this to gate
+	/// commentary dispatch and prevent self-interruption.
+	/// </summary>
+	public bool IsBusy => _isSpeakActive || App.Instance!.AudioManager.IsTtsAudioPlaying;
 
 	public TtsServiceStatus ServiceStatus { get; private set; } = TtsServiceStatus.Installed;
 
@@ -84,6 +101,8 @@ public sealed class TextToSpeech : IDisposable
 
 		ServiceClient.Disconnected += () =>
 		{
+			_isSpeakActive = false;
+
 			if ( _isIntentionalDisconnect || ServiceStatus == TtsServiceStatus.Stopping || ServiceStatus == TtsServiceStatus.Starting )
 			{
 				if ( ServiceStatus == TtsServiceStatus.Stopping )
@@ -105,12 +124,16 @@ public sealed class TextToSpeech : IDisposable
 
 		ServiceClient.ErrorReceived += error =>
 		{
+			_isSpeakActive = false;
+			_lastServiceActivityTime = DateTime.UtcNow;
 			LastError = error;
 			app.Logger.WriteLine( $"[TextToSpeech] Error received: {error}" );
 		};
 
 		ServiceClient.AudioChunkReceived += audioChunk =>
 		{
+			_lastServiceActivityTime = DateTime.UtcNow;
+
 			try
 			{
 				app.AudioManager.PlayTtsAudio( audioChunk );
@@ -123,7 +146,19 @@ public sealed class TextToSpeech : IDisposable
 
 		ServiceClient.Completed += requestId =>
 		{
+			_isSpeakActive = false;
+			_lastServiceActivityTime = DateTime.UtcNow;
 			app.Logger.WriteLine( $"[TextToSpeech] Speak request completed: {requestId}" );
+		};
+
+		ServiceClient.StatusReceived += _ =>
+		{
+			_lastServiceActivityTime = DateTime.UtcNow;
+		};
+
+		ServiceClient.PongReceived += () =>
+		{
+			_lastServiceActivityTime = DateTime.UtcNow;
 		};
 
 		app.Logger.WriteLine( "[TextToSpeech] <<< Constructor" );
@@ -147,6 +182,7 @@ public sealed class TextToSpeech : IDisposable
 
 		ServiceStatus = TtsServiceStatus.Stopping;
 		_isIntentionalDisconnect = true;
+		_isSpeakActive = false;
 
 		StopWatchdog();
 
@@ -188,6 +224,32 @@ public sealed class TextToSpeech : IDisposable
 		RuntimeManager.RefreshStatus();
 
 		app.Logger.WriteLine( $"[TextToSpeech] Runtime status: {RuntimeManager.RuntimeStatus}" );
+
+		var settings = DataContext.DataContext.Instance.Settings;
+
+		if ( settings.TextToSpeechAutoStartService && RuntimeManager.RuntimeStatus == TtsRuntimeStatus.Installed )
+		{
+			app.Logger.WriteLine( "[TextToSpeech] Auto-start is enabled. Starting service in background..." );
+
+			_ = Task.Run( async () =>
+			{
+				try
+				{
+					await StartServiceAsync();
+
+					app.Logger.WriteLine( $"[TextToSpeech] Auto-start completed (status: {ServiceStatus})." );
+				}
+				catch ( Exception exception )
+				{
+					app.Logger.WriteLine( $"[TextToSpeech] Auto-start failed: {exception.Message}" );
+				}
+			} );
+		}
+		else if ( settings.TextToSpeechAutoStartService )
+		{
+			app.Logger.WriteLine( "[TextToSpeech] Auto-start is enabled but runtime is not installed. Skipping." );
+		}
+
 		app.Logger.WriteLine( "[TextToSpeech] <<< Initialize" );
 	}
 
@@ -468,6 +530,7 @@ public sealed class TextToSpeech : IDisposable
 
 		ServiceStatus = TtsServiceStatus.Stopping;
 		_isIntentionalDisconnect = true;
+		_isSpeakActive = false;
 
 		StopWatchdog();
 
@@ -493,36 +556,71 @@ public sealed class TextToSpeech : IDisposable
 
 		app.Logger.WriteLine( "[TextToSpeech] TestSpeakAsync >>>" );
 
+		await SpeakCoreAsync( text, "TestSpeak" );
+
+		app.Logger.WriteLine( "[TextToSpeech] <<< TestSpeakAsync" );
+	}
+
+	/// <summary>
+	/// Production speech entry point for the commentary pipeline.
+	/// Returns <c>true</c> if the speak request was sent successfully.
+	/// </summary>
+	public async Task<bool> SpeakCommentaryAsync( string text )
+	{
+		if ( string.IsNullOrWhiteSpace( text ) )
+		{
+			return false;
+		}
+
+		return await SpeakCoreAsync( text, "Commentary" );
+	}
+
+	/// <summary>
+	/// Shared speech implementation used by both test and commentary paths.
+	/// Returns <c>true</c> if the speak request was sent successfully.
+	/// </summary>
+	private async Task<bool> SpeakCoreAsync( string text, string source )
+	{
+		var app = App.Instance!;
+
 		if ( ServiceStatus != TtsServiceStatus.Running )
 		{
 			LastError = "Service is not running.";
-			app.Logger.WriteLine( $"[TextToSpeech] Cannot speak: {LastError}" );
-			app.Logger.WriteLine( "[TextToSpeech] <<< TestSpeakAsync" );
-
-			return;
+			app.Logger.WriteLine( $"[TextToSpeech] Cannot speak ({source}): {LastError}" );
+			return false;
 		}
 
 		try
 		{
+			var settings = DataContext.DataContext.Instance.Settings;
 			var voiceSamplePath = GetVoiceSamplePath();
+			var temperature = (double) Math.Clamp( settings.TextToSpeechTemperature, 0.01f, 1.0f );
+			var speed = (double) Math.Clamp( settings.TextToSpeechSpeed, 0.5f, 2.0f );
 
 			// Stop any ongoing TTS playback before starting a new stream.
 			app.AudioManager.StopTtsAudio();
 
-			await ServiceClient.SendSpeakRequestAsync( text, language: null, voiceSamplePath, StreamChunkSize, TargetBufferAheadMs );
+			await ServiceClient.SendSpeakRequestAsync( text, language: null, voiceSamplePath, StreamChunkSize, TargetBufferAheadMs, temperature: temperature, speed: speed );
+
+			_isSpeakActive = true;
+			_lastServiceActivityTime = DateTime.UtcNow;
 
 			LastError = string.Empty;
 
-			app.Logger.WriteLine( "[TextToSpeech] Speak request sent." );
+			app.Logger.WriteLine( $"[TextToSpeech] Speak request sent ({source})." );
+
+			return true;
 		}
 		catch ( Exception exception )
 		{
+			_isSpeakActive = false;
+
 			LastError = exception.Message;
 
-			app.Logger.WriteLine( $"[TextToSpeech] TestSpeak failed: {exception.Message}" );
-		}
+			app.Logger.WriteLine( $"[TextToSpeech] Speak failed ({source}): {exception.Message}" );
 
-		app.Logger.WriteLine( "[TextToSpeech] <<< TestSpeakAsync" );
+			return false;
+		}
 	}
 
 	private async Task DisconnectClientAsync()
@@ -605,6 +703,7 @@ public sealed class TextToSpeech : IDisposable
 		app.Logger.WriteLine( "[TextToSpeech] EnsureExistingServiceKilledAsync >>>" );
 
 		_isIntentionalDisconnect = true;
+		_isSpeakActive = false;
 
 		try
 		{
@@ -859,7 +958,34 @@ public sealed class TextToSpeech : IDisposable
 			return;
 		}
 
-		// Check 3: Ping/pong round-trip within timeout.
+		// Check 3: Health based on active-speak activity or ping/pong.
+		if ( _isSpeakActive )
+		{
+			// During active synthesis the Python service cannot respond to pings
+			// because handle_speak blocks the message loop. Use recent service
+			// activity (audio chunks, status, completed) as the health signal.
+			var activityAge = DateTime.UtcNow - _lastServiceActivityTime;
+
+			if ( activityAge.TotalMilliseconds <= ActiveSpeakStallTimeoutMs )
+			{
+				LastHealthCheckTime = DateTime.Now;
+				app.Logger.WriteLine( $"[TextToSpeech] Watchdog: active speak healthy; recent activity {activityAge.TotalSeconds:F1}s ago." );
+			}
+			else
+			{
+				app.Logger.WriteLine( $"[TextToSpeech] Watchdog: active speak stalled; no activity for {activityAge.TotalSeconds:F1}s." );
+
+				_isSpeakActive = false;
+				ServiceStatus = TtsServiceStatus.Faulted;
+				LastError = "No service activity during active speak (watchdog).";
+
+				ServiceClient.AbortAndDisposeConnection();
+			}
+
+			return;
+		}
+
+		// Outside active speak, use standard ping/pong round-trip.
 		var pongReceived = new TaskCompletionSource<bool>( TaskCreationOptions.RunContinuationsAsynchronously );
 
 		void OnPong() => pongReceived.TrySetResult( true );
@@ -931,6 +1057,7 @@ public sealed class TextToSpeech : IDisposable
 		{
 			// Clean up before restarting
 			_isIntentionalDisconnect = true;
+			_isSpeakActive = false;
 
 			app.AudioManager.StopTtsAudio();
 

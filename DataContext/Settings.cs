@@ -10054,6 +10054,346 @@ public class Settings : INotifyPropertyChanged
 
 	#endregion
 
+	#region Commentary - Enabled
+
+	private bool _commentaryEnabled = false;
+
+	public bool CommentaryEnabled
+	{
+		get => _commentaryEnabled;
+
+		set
+		{
+			if ( value != _commentaryEnabled )
+			{
+				_commentaryEnabled = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - AI enabled
+
+	private bool _commentaryAiEnabled = false;
+
+	public bool CommentaryAiEnabled
+	{
+		get => _commentaryAiEnabled;
+
+		set
+		{
+			if ( value != _commentaryAiEnabled )
+			{
+				_commentaryAiEnabled = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - OpenAI API key
+
+	private string _commentaryOpenAiApiKey = string.Empty;
+
+	public string CommentaryOpenAiApiKey
+	{
+		get => _commentaryOpenAiApiKey;
+
+		set
+		{
+			if ( value != _commentaryOpenAiApiKey )
+			{
+				_commentaryOpenAiApiKey = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - Model
+
+	private string _commentaryModel = "gpt-5-nano";
+
+	public string CommentaryModel
+	{
+		get => _commentaryModel;
+
+		set
+		{
+			if ( value != _commentaryModel )
+			{
+				_commentaryModel = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - System prompt
+
+	private string _commentarySystemPrompt = "You are a live TV motorsport commentator. Respond with one short factual line. Do not invent facts not present in the input.";
+
+	public string CommentarySystemPrompt
+	{
+		get => _commentarySystemPrompt;
+
+		set
+		{
+			if ( value != _commentarySystemPrompt )
+			{
+				_commentarySystemPrompt = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - Max words
+
+	private float _commentaryMaxWords = 22;
+
+	public float CommentaryMaxWords
+	{
+		get => _commentaryMaxWords;
+
+		set
+		{
+			value = Math.Clamp( value, 5, 100 );
+
+			if ( value != _commentaryMaxWords )
+			{
+				_commentaryMaxWords = value;
+
+				OnPropertyChanged();
+			}
+
+			CommentaryMaxWordsString = $"{_commentaryMaxWords:F0}";
+		}
+	}
+
+	private string _commentaryMaxWordsString = string.Empty;
+
+	[XmlIgnore]
+	public string CommentaryMaxWordsString
+	{
+		get => _commentaryMaxWordsString;
+
+		set
+		{
+			if ( value != _commentaryMaxWordsString )
+			{
+				_commentaryMaxWordsString = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - Use AI for flavor
+
+	private bool _commentaryUseAiForFlavor = true;
+
+	public bool CommentaryUseAiForFlavor
+	{
+		get => _commentaryUseAiForFlavor;
+
+		set
+		{
+			if ( value != _commentaryUseAiForFlavor )
+			{
+				_commentaryUseAiForFlavor = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - Use broadcast focus hints
+
+	private bool _commentaryUseBroadcastFocusHints = true;
+
+	public bool CommentaryUseBroadcastFocusHints
+	{
+		get => _commentaryUseBroadcastFocusHints;
+
+		set
+		{
+			if ( value != _commentaryUseBroadcastFocusHints )
+			{
+				_commentaryUseBroadcastFocusHints = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - Minimum spacing seconds
+
+	private float _commentaryMinimumSpacingSeconds = 4.0f;
+
+	public float CommentaryMinimumSpacingSeconds
+	{
+		get => _commentaryMinimumSpacingSeconds;
+
+		set
+		{
+			value = Math.Clamp( value, 1.0f, 30.0f );
+
+			if ( value != _commentaryMinimumSpacingSeconds )
+			{
+				_commentaryMinimumSpacingSeconds = value;
+
+				OnPropertyChanged();
+			}
+
+			CommentaryMinimumSpacingSecondsString = $"{_commentaryMinimumSpacingSeconds:F1}s";
+		}
+	}
+
+	private string _commentaryMinimumSpacingSecondsString = string.Empty;
+
+	[XmlIgnore]
+	public string CommentaryMinimumSpacingSecondsString
+	{
+		get => _commentaryMinimumSpacingSecondsString;
+
+		set
+		{
+			if ( value != _commentaryMinimumSpacingSecondsString )
+			{
+				_commentaryMinimumSpacingSecondsString = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - Flavor spacing seconds
+
+	private float _commentaryFlavorSpacingSeconds = 7.0f;
+
+	public float CommentaryFlavorSpacingSeconds
+	{
+		get => _commentaryFlavorSpacingSeconds;
+
+		set
+		{
+			value = Math.Clamp( value, 2.0f, 60.0f );
+
+			if ( value != _commentaryFlavorSpacingSeconds )
+			{
+				_commentaryFlavorSpacingSeconds = value;
+
+				OnPropertyChanged();
+			}
+
+			CommentaryFlavorSpacingSecondsString = $"{_commentaryFlavorSpacingSeconds:F1}s";
+		}
+	}
+
+	private string _commentaryFlavorSpacingSecondsString = string.Empty;
+
+	[XmlIgnore]
+	public string CommentaryFlavorSpacingSecondsString
+	{
+		get => _commentaryFlavorSpacingSecondsString;
+
+		set
+		{
+			if ( value != _commentaryFlavorSpacingSecondsString )
+			{
+				_commentaryFlavorSpacingSecondsString = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - Quiet fill delay seconds
+
+	private float _commentaryQuietFillDelaySeconds = 12.0f;
+
+	public float CommentaryQuietFillDelaySeconds
+	{
+		get => _commentaryQuietFillDelaySeconds;
+
+		set
+		{
+			value = Math.Clamp( value, 5.0f, 120.0f );
+
+			if ( value != _commentaryQuietFillDelaySeconds )
+			{
+				_commentaryQuietFillDelaySeconds = value;
+
+				OnPropertyChanged();
+			}
+
+			CommentaryQuietFillDelaySecondsString = $"{_commentaryQuietFillDelaySeconds:F1}s";
+		}
+	}
+
+	private string _commentaryQuietFillDelaySecondsString = string.Empty;
+
+	[XmlIgnore]
+	public string CommentaryQuietFillDelaySecondsString
+	{
+		get => _commentaryQuietFillDelaySecondsString;
+
+		set
+		{
+			if ( value != _commentaryQuietFillDelaySecondsString )
+			{
+				_commentaryQuietFillDelaySecondsString = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Commentary - Enable quiet fill
+
+	private bool _commentaryEnableQuietFill = true;
+
+	public bool CommentaryEnableQuietFill
+	{
+		get => _commentaryEnableQuietFill;
+
+		set
+		{
+			if ( value != _commentaryEnableQuietFill )
+			{
+				_commentaryEnableQuietFill = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
 	#region Text to speech - Enabled
 
 	private bool _textToSpeechEnabled = false;
@@ -10109,6 +10449,92 @@ public class Settings : INotifyPropertyChanged
 			if ( value != _textToSpeechAutoStartService )
 			{
 				_textToSpeechAutoStartService = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Text to speech - Temperature
+
+	private float _textToSpeechTemperature = 0.65f;
+
+	public float TextToSpeechTemperature
+	{
+		get => _textToSpeechTemperature;
+
+		set
+		{
+			value = Math.Clamp( value, 0.01f, 1.0f );
+
+			if ( value != _textToSpeechTemperature )
+			{
+				_textToSpeechTemperature = value;
+
+				OnPropertyChanged();
+			}
+
+			TextToSpeechTemperatureString = $"{_textToSpeechTemperature:F2}";
+		}
+	}
+
+	private string _textToSpeechTemperatureString = string.Empty;
+
+	[XmlIgnore]
+	public string TextToSpeechTemperatureString
+	{
+		get => _textToSpeechTemperatureString;
+
+		set
+		{
+			if ( value != _textToSpeechTemperatureString )
+			{
+				_textToSpeechTemperatureString = value;
+
+				OnPropertyChanged();
+			}
+		}
+	}
+
+	#endregion
+
+	#region Text to speech - Speed
+
+	private float _textToSpeechSpeed = 1.0f;
+
+	public float TextToSpeechSpeed
+	{
+		get => _textToSpeechSpeed;
+
+		set
+		{
+			value = Math.Clamp( value, 0.5f, 2.0f );
+
+			if ( value != _textToSpeechSpeed )
+			{
+				_textToSpeechSpeed = value;
+
+				OnPropertyChanged();
+			}
+
+			TextToSpeechSpeedString = $"{_textToSpeechSpeed:F2}";
+		}
+	}
+
+	private string _textToSpeechSpeedString = string.Empty;
+
+	[XmlIgnore]
+	public string TextToSpeechSpeedString
+	{
+		get => _textToSpeechSpeedString;
+
+		set
+		{
+			if ( value != _textToSpeechSpeedString )
+			{
+				_textToSpeechSpeedString = value;
 
 				OnPropertyChanged();
 			}

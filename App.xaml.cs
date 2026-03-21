@@ -68,6 +68,10 @@ public partial class App : Application
 	public Telemetry Telemetry { get; private set; } = null!;
 	public SpeechToText SpeechToText { get; private set; } = null!;
 	public TextToSpeech TextToSpeech { get; private set; } = null!;
+	public Commentary Commentary { get; private set; } = null!;
+	public CommentaryEventDetector CommentaryEventDetector { get; private set; } = null!;
+	public BroadcastDirector BroadcastDirector { get; private set; } = null!;
+	public CameraDirector CameraDirector { get; private set; } = null!;
 	public Wind Wind { get; private set; } = null!;
 	public HidHotplugMonitor HidHotplugMonitor { get; private set; } = null!;
 	public TradingPaints TradingPaints { get; private set; } = null!;
@@ -130,6 +134,10 @@ public partial class App : Application
 		Telemetry = new();
 		SpeechToText = new();
 		TextToSpeech = new();
+		Commentary = new();
+		CommentaryEventDetector = new();
+		BroadcastDirector = new();
+		CameraDirector = new();
 		Wind = new();
 		HidHotplugMonitor = new();
 		TradingPaints = new();
@@ -268,6 +276,10 @@ public partial class App : Application
 				HidHotplugMonitor.Initialize();
 				TradingPaints.Initialize();
 				TextToSpeech.Initialize();
+				Commentary.Initialize();
+				CommentaryEventDetector.Initialize();
+				BroadcastDirector.Initialize();
+				CameraDirector.Initialize();
 
 #endif
 
@@ -366,6 +378,7 @@ public partial class App : Application
 		VirtualJoystick.Shutdown();
 		Telemetry.Shutdown();
 		TradingPaints.Shutdown();
+		Commentary.Dispose();
 
 #endif
 
@@ -2444,6 +2457,10 @@ public partial class App : Application
 						app.TimingMarkers.Tick( app );
 						app.Telemetry.Tick( app );
 						app.Wind.Tick( app );
+						app.CommentaryEventDetector.Update();
+						app.BroadcastDirector.Update();
+						app.CameraDirector.Update();
+						app.Commentary.Update();
 
 						app.GripOMeterWindow?.Tick( app );
 						app.GapMonitorWindow?.Tick( app );

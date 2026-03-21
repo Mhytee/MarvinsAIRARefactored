@@ -1,0 +1,297 @@
+<UserControl x:Class="MarvinsAIRARefactored.Pages.CommentaryPage"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:local="clr-namespace:MarvinsAIRARefactored.Pages"
+             xmlns:controls="clr-namespace:MarvinsAIRARefactored.Controls"
+             xmlns:datacontext="clr-namespace:MarvinsAIRARefactored.DataContext"
+             mc:Ignorable="d"
+             d:DesignWidth="800">
+
+    <UserControl.DataContext>
+        <Binding Source="{x:Static datacontext:DataContext.Instance}" />
+    </UserControl.DataContext>
+
+    <StackPanel>
+
+        <controls:MairaGroupBox Label="COMMENTARY SETTINGS">
+
+            <StackPanel>
+
+                <Grid>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="40" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <controls:MairaSwitch Grid.Row="0"
+                                          Grid.Column="0"
+                                          IsOn="{Binding Settings.CommentaryEnabled, Mode=TwoWay}"
+                                          Label="Enable Commentary" />
+
+                    <controls:MairaSwitch Grid.Row="0"
+                                          Grid.Column="2"
+                                          IsOn="{Binding Settings.CommentaryAiEnabled, Mode=TwoWay}"
+                                          Label="Enable AI Generation" />
+
+                    <controls:MairaSwitch Grid.Row="2"
+                                          Grid.Column="0"
+                                          IsOn="{Binding Settings.CommentaryUseBroadcastFocusHints, Mode=TwoWay}"
+                                          Label="Use Broadcast Focus Hints" />
+
+                    <controls:MairaSwitch Grid.Row="2"
+                                          Grid.Column="2"
+                                          IsOn="{Binding Settings.CommentaryUseAiForFlavor, Mode=TwoWay}"
+                                          Label="Use AI for Flavor" />
+
+                    <controls:MairaSwitch Grid.Row="4"
+                                          Grid.Column="0"
+                                          IsOn="{Binding Settings.CommentaryEnableQuietFill, Mode=TwoWay}"
+                                          Label="Enable Quiet Fill" />
+
+                </Grid>
+
+                <controls:MairaTextBox Margin="0,20,0,0"
+                                       Label="OpenAI API Key"
+                                       Value="{Binding Settings.CommentaryOpenAiApiKey, Mode=TwoWay}" />
+
+                <controls:MairaTextBox Margin="0,10,0,0"
+                                       Label="Model"
+                                       Value="{Binding Settings.CommentaryModel, Mode=TwoWay}" />
+
+                <controls:MairaTextBox Margin="0,10,0,0"
+                                       Label="System Prompt"
+                                       Value="{Binding Settings.CommentarySystemPrompt, Mode=TwoWay}" />
+
+            </StackPanel>
+
+        </controls:MairaGroupBox>
+
+        <controls:MairaGroupBox Label="COMMENTARY TUNING">
+
+            <Grid>
+
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="20" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <controls:MairaKnob Grid.Row="0"
+                                    Grid.Column="0"
+                                    Label="Max Words"
+                                    Value="{Binding Settings.CommentaryMaxWords, Mode=TwoWay}"
+                                    ValueString="{Binding Settings.CommentaryMaxWordsString}"
+                                    StepSize="1"
+                                    DefaultValue="22" />
+
+                <controls:MairaKnob Grid.Row="0"
+                                    Grid.Column="2"
+                                    Label="Min Spacing (sec)"
+                                    Value="{Binding Settings.CommentaryMinimumSpacingSeconds, Mode=TwoWay}"
+                                    ValueString="{Binding Settings.CommentaryMinimumSpacingSecondsString}"
+                                    StepSize="0.5"
+                                    DefaultValue="4" />
+
+                <controls:MairaKnob Grid.Row="2"
+                                    Grid.Column="0"
+                                    Label="Flavor Spacing (sec)"
+                                    Value="{Binding Settings.CommentaryFlavorSpacingSeconds, Mode=TwoWay}"
+                                    ValueString="{Binding Settings.CommentaryFlavorSpacingSecondsString}"
+                                    StepSize="1"
+                                    DefaultValue="7" />
+
+                <controls:MairaKnob Grid.Row="2"
+                                    Grid.Column="2"
+                                    Label="Quiet Fill Delay (sec)"
+                                    Value="{Binding Settings.CommentaryQuietFillDelaySeconds, Mode=TwoWay}"
+                                    ValueString="{Binding Settings.CommentaryQuietFillDelaySecondsString}"
+                                    StepSize="1"
+                                    DefaultValue="12" />
+
+            </Grid>
+
+        </controls:MairaGroupBox>
+
+        <controls:MairaGroupBox Label="COMMENTARY STATUS">
+
+            <StackPanel>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Generation:" />
+                    <TextBlock x:Name="GenerationStatus_TextBlock"
+                               Grid.Row="0" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               Text="Idle" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Pending:" />
+                    <TextBlock x:Name="PendingCount_TextBlock"
+                               Grid.Row="2" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               Text="0" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Last Spoken:" />
+                    <TextBlock x:Name="LastSpokenTime_TextBlock"
+                               Grid.Row="4" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               Text="—" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Last Line:" />
+                    <TextBlock x:Name="LastSpokenLine_TextBlock"
+                               Grid.Row="6" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               TextWrapping="Wrap"
+                               Text="—" />
+
+                    <TextBlock Grid.Row="8" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Last Generated:" />
+                    <TextBlock x:Name="LastGeneratedLine_TextBlock"
+                               Grid.Row="8" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               TextWrapping="Wrap"
+                               Text="—" />
+
+                    <TextBlock Grid.Row="10" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Last Skip Reason:" />
+                    <TextBlock x:Name="LastSkipReason_TextBlock"
+                               Grid.Row="10" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#FF6666"
+                               TextWrapping="Wrap"
+                               Text="—" />
+
+                </Grid>
+
+            </StackPanel>
+
+        </controls:MairaGroupBox>
+
+        <controls:MairaGroupBox Label="BROADCAST FOCUS">
+
+            <StackPanel>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="6" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Reason:" />
+                    <TextBlock x:Name="FocusReason_TextBlock"
+                               Grid.Row="0" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               Text="—" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Priority:" />
+                    <TextBlock x:Name="FocusPriority_TextBlock"
+                               Grid.Row="2" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               Text="—" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Primary Driver:" />
+                    <TextBlock x:Name="FocusPrimaryDriver_TextBlock"
+                               Grid.Row="4" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               Text="—" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Secondary Driver:" />
+                    <TextBlock x:Name="FocusSecondaryDriver_TextBlock"
+                               Grid.Row="6" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               Text="—" />
+
+                    <TextBlock Grid.Row="8" Grid.Column="0"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Text="Summary:" />
+                    <TextBlock x:Name="FocusSummary_TextBlock"
+                               Grid.Row="8" Grid.Column="1"
+                               Style="{StaticResource MairaTextBlockStyle}"
+                               Foreground="#AAAAAA"
+                               TextWrapping="Wrap"
+                               Text="—" />
+
+                </Grid>
+
+            </StackPanel>
+
+        </controls:MairaGroupBox>
+
+    </StackPanel>
+
+</UserControl>
