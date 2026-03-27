@@ -317,6 +317,10 @@ public sealed class OpenAiCommentaryProvider : IDisposable
 		{
 			parts.Add( gapPhrase );
 		}
+		else if ( meta.TryGetValue( "GapMeters", out var gapM ) )
+		{
+			parts.Add( $"gap {gapM}m" );
+		}
 		else if ( meta.TryGetValue( "GapSeconds", out var gap ) )
 		{
 			parts.Add( $"gap {gap}s" );

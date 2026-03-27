@@ -78,6 +78,43 @@ public static class GapPhraseHelper
 			return options[ counter % options.Length ];
 		}
 
-		return $"around {gapSeconds:F0} seconds back";
-	}
-}
+			return $"around {gapSeconds:F0} seconds back";
+			}
+
+			/// <summary>
+			/// Returns a human-style proximity phrase based on a gap in meters.
+			/// Designed for close-racing / battle commentary where physical distance
+			/// is more meaningful than lap-time gaps.
+			/// Returns <c>null</c> if the gap is too large for meaningful phrasing.
+			/// </summary>
+			public static string? HumanizeMeters( double gapMeters )
+			{
+				var counter = _phraseCounter++;
+
+				if ( gapMeters <= 5.0 )
+				{
+					string[] options = [ "side by side", "door to door", "wheel to wheel" ];
+					return options[ counter % options.Length ];
+				}
+
+				if ( gapMeters <= 10.0 )
+				{
+					string[] options = [ "right on the rear bumper", "within a car length", "tucked right behind" ];
+					return options[ counter % options.Length ];
+				}
+
+				if ( gapMeters <= 20.0 )
+				{
+					string[] options = [ "just a few car lengths back", "right in the tow", "closing right up" ];
+					return options[ counter % options.Length ];
+				}
+
+				if ( gapMeters <= 30.0 )
+				{
+					string[] options = [ "within striking distance", "lurking right behind", "keeping the pressure on" ];
+					return options[ counter % options.Length ];
+				}
+
+				return null;
+			}
+		}

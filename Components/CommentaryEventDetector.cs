@@ -14,9 +14,9 @@ public sealed class CommentaryEventDetector
 {
 	// ── thresholds ──────────────────────────────────────────────────────
 
-	private const float BattleGapThresholdSeconds = 1.5f;
-	private const float BattleIntensifiedThresholdSeconds = 0.6f;
-	private const float MinimumMeaningfulGapSeconds = 0.10f;
+	private const float BattleGapMeters = 30.0f;
+	private const float BattleIntensifiedMeters = 10.0f;
+	private const float BattleSideBySideMeters = 5.0f;
 	private const float OffTrackCooldownSeconds = 5f;
 	private const float OvertakeCooldownSeconds = 3f;
 	private const float FlagCooldownSeconds = 8f;
@@ -646,32 +646,13 @@ public sealed class CommentaryEventDetector
 			return;
 		}
 
-		// Build a list of active cars sorted by position
-		var activeCars = new List<(int CarIdx, int Position)>();
+		// Build the real-time running order from lap progress and track length
+		var runningOrder = RunningOrderTracker.BuildRunningOrder( sim, drivers );
 
-		for ( var carIdx = 0; carIdx < IRacingSdkConst.MaxNumCars; carIdx++ )
+		if ( runningOrder.Count < 2 )
 		{
-			var position = sim.CarIdxPosition[ carIdx ];
-
-			if ( position <= 0 )
-			{
-				continue;
-			}
-
-			if ( sim.CarIdxOnPitRoad[ carIdx ] )
-			{
-				continue;
-			}
-
-			if ( !drivers.TryGetDriverByCarIdx( carIdx, out var driver ) || driver == null || driver.IsSpectator || driver.CarIsPaceCar )
-			{
-				continue;
-			}
-
-			activeCars.Add( (carIdx, position) );
+			return;
 		}
-
-		activeCars.Sort( ( a, b ) => a.Position.CompareTo( b.Position ) );
 
 		// Expire old battles
 		var expiredKeys = new List<(int, int)>();
@@ -689,16 +670,15 @@ public sealed class CommentaryEventDetector
 			_activeBattles.Remove( key );
 		}
 
-		// Compare adjacent cars
-		for ( var idx = 0; idx < activeCars.Count - 1; idx++ )
+		// Compare adjacent cars in the sorted running order
+		for ( var entryIndex = 0; entryIndex < runningOrder.Count - 1; entryIndex++ )
 		{
-			var ahead = activeCars[ idx ];
-			var behind = activeCars[ idx + 1 ];
+			var ahead = runningOrder[ entryIndex ];
+			var behind = runningOrder[ entryIndex + 1 ];
 
-			// Use F2Time (time behind leader) gap if available, otherwise estimate from EstTime
-			var gapSeconds = ComputeGap( sim, ahead.CarIdx, behind.CarIdx );
+			var gapMeters = RunningOrderTracker.GapMeters( ahead, behind );
 
-			if ( gapSeconds < 0f || gapSeconds > BattleGapThresholdSeconds )
+			if ( gapMeters == null || gapMeters.Value > BattleGapMeters )
 			{
 				continue;
 			}
@@ -717,32 +697,31 @@ public sealed class CommentaryEventDetector
 				continue;
 			}
 
-			// Gap sanity: omit numeric gap from metadata when it is too small to be meaningful
-			var gapIsMeaningful = gapSeconds >= MinimumMeaningfulGapSeconds;
+			var battleMetadata = new Dictionary<string, string>
+			{
+				[ "GapMeters" ] = $"{gapMeters.Value:F1}"
+			};
 
-			var battleMetadata = new Dictionary<string, string>();
-
-			// Humanize the gap for spoken commentary
-			var gapPhrase = GapPhraseHelper.Humanize( gapSeconds );
+			// Humanize the gap for spoken commentary using distance-aware phrasing
+			var gapPhrase = GapPhraseHelper.HumanizeMeters( gapMeters.Value );
 
 			if ( gapPhrase != null )
 			{
 				battleMetadata[ "GapPhrase" ] = gapPhrase;
 			}
 
-			if ( gapIsMeaningful )
-			{
-				battleMetadata[ "GapSeconds" ] = $"{gapSeconds:F2}";
-			}
-
 			if ( _activeBattles.TryGetValue( battleKey, out var lastBattleTime ) )
 			{
 				// Battle already known — check if intensified
-				if ( gapSeconds <= BattleIntensifiedThresholdSeconds && sessionTime - lastBattleTime > 8.0 )
+				if ( gapMeters.Value <= BattleIntensifiedMeters && sessionTime - lastBattleTime > 8.0 )
 				{
-					var intensifySummary = gapPhrase != null
-						? $"The battle between {aheadDriver.UserName} and {behindDriver.UserName} intensifies — {gapPhrase}."
-						: $"The battle between {aheadDriver.UserName} and {behindDriver.UserName} intensifies — they are nose to tail.";
+					var isSideBySide = gapMeters.Value <= BattleSideBySideMeters;
+
+					var intensifySummary = isSideBySide
+						? $"{aheadDriver.UserName} and {behindDriver.UserName} are {gapPhrase ?? "side by side"}!"
+						: gapPhrase != null
+							? $"The battle between {aheadDriver.UserName} and {behindDriver.UserName} intensifies — {gapPhrase}."
+							: $"The battle between {aheadDriver.UserName} and {behindDriver.UserName} intensifies — they are nose to tail.";
 
 					Emit( app, RaceEventType.BattleIntensified, CommentaryPriority.Flavor,
 						primaryDriver: aheadDriver.UserName,
@@ -815,34 +794,6 @@ public sealed class CommentaryEventDetector
 
 		_prevSessionFlags = sim.SessionFlags;
 		_prevSessionState = sim.SessionState;
-	}
-
-	private static float ComputeGap( Simulator sim, int aheadCarIdx, int behindCarIdx )
-	{
-		var aheadF2 = sim.CarIdxF2Time[ aheadCarIdx ];
-		var behindF2 = sim.CarIdxF2Time[ behindCarIdx ];
-
-		if ( aheadF2 > 0f && behindF2 > 0f )
-		{
-			return behindF2 - aheadF2;
-		}
-
-		var aheadEst = sim.CarIdxEstTime[ aheadCarIdx ];
-		var behindEst = sim.CarIdxEstTime[ behindCarIdx ];
-
-		if ( aheadEst > 0f && behindEst > 0f )
-		{
-			var gap = behindEst - aheadEst;
-
-			if ( gap < 0f )
-			{
-				gap += aheadEst + behindEst;
-			}
-
-			return gap;
-		}
-
-		return -1f;
 	}
 
 	/// <summary>
