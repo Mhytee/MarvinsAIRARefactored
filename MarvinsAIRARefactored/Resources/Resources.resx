@@ -2405,4 +2405,16 @@
   <data name="MegaDonors" xml:space="preserve">
     <value>Mega donors</value>
   </data>
+  <data name="InitializingLogitechWheel" xml:space="preserve">
+    <value>Initializing Logitech wheel...</value>
+  </data>
+  <data name="RevLights" xml:space="preserve">
+    <value>Rev lights</value>
+  </data>
+  <data name="RevLightsEnabled" xml:space="preserve">
+    <value>Light up the rev lights on the wheel</value>
+  </data>
+  <data name="RevLightsFlashAtShiftPoint" xml:space="preserve">
+    <value>Flash the lights once past the shift point</value>
+  </data>
 </root>

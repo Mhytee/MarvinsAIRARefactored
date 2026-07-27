@@ -1,4 +1,5 @@
 ﻿AttachThreadInput
+CreateFile
 DBT_DEVICEARRIVAL
 DBT_DEVICEREMOVECOMPLETE
 DEV_BROADCAST_DEVICEINTERFACE_W
@@ -11,6 +12,11 @@ GetForegroundWindow
 GetWindowLong
 GetWindowThreadProcessId
 HDEVNOTIFY
+HidD_FreePreparsedData
+HidD_GetAttributes
+HidD_GetHidGuid
+HidD_GetPreparsedData
+HidP_GetCaps
 MapVirtualKey
 PostMessage
 PROCESS_INFORMATION_CLASS
